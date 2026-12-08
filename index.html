@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- This page holds your keys: no outside scripts, and it may only talk to GitHub and Gemini. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com https://generativelanguage.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Seven days on 2026</title>
+<link rel="preload" href="fonts/InstrumentSerif-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script src="sky.js" defer></script>
+<script src="world.js" defer></script>
+<script src="ambience.js" defer></script>
+<script src="store.js" defer></script>
+<script src="lenses.js" defer></script>
+<script src="gemini.js" defer></script>
+<script src="setup.js" defer></script>
+<script src="days.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body>
+
+<!-- Weather drawings, used everywhere a mood appears so colour is never the only sign -->
+<svg class="defs" aria-hidden="true">
+  <symbol id="w1" viewBox="0 0 48 48"><path d="M13 29a8 8 0 0 1 1-16 11 11 0 0 1 21 2 7 7 0 0 1 0 14z"/><path d="M25 30l-6 9h5l-3 7 9-11h-5l3-5z" class="solid"/></symbol>
+  <symbol id="w2" viewBox="0 0 48 48"><path d="M12 36a8 8 0 0 1 1-16 11 11 0 0 1 21 2 7 7 0 0 1 0 14z"/><path d="M20 12a9 9 0 0 1 16 1 6 6 0 0 1 6 9"/></symbol>
+  <symbol id="w3" viewBox="0 0 48 48"><path d="M14 26a7 7 0 0 1 1-14 10 10 0 0 1 19 2 6 6 0 0 1 0 12z"/><path d="M8 34q5-4 10 0t10 0 10 0M12 41q5-4 10 0t10 0"/></symbol>
+  <symbol id="w4" viewBox="0 0 48 48"><circle cx="20" cy="19" r="9"/><path d="M20 3v3M4 19h3M9 8l2 2M31 8l-2 2"/><path d="M19 40a7 7 0 0 1 1-13 9 9 0 0 1 17 2 5.5 5.5 0 0 1 0 11z" class="fill-sky"/></symbol>
+  <symbol id="w5" viewBox="0 0 48 48"><circle cx="24" cy="24" r="10"/><path d="M24 3v7M24 38v7M3 24h7M38 24h7M9 9l5 5M34 34l5 5M39 9l-5 5M14 34l-5 5"/></symbol>
+</svg>
+
+<div class="topbar">
+  <a href="#home" class="wordmark">Seven days</a>
+  <button type="button" id="openSettings" class="pill quiet small">Settings</button>
+</div>
+
+<main>
+
+<!-- HOME: the sky is your year, the list is the week. -->
+<section id="view-home" class="view home" data-view="home" hidden>
+  <header class="cover">
+    <canvas aria-hidden="true"></canvas>
+    <div class="cover-in">
+      <div class="cover-words">
+        <p class="eyebrow">22 to 28 December 2026</p>
+        <h1 tabindex="-1">Seven days on 2026</h1>
+        <p>One small thing a day, whenever it suits you.</p>
+      </div>
+    </div>
+    <p id="skyNote" class="sky-note" role="status"></p>
+    <ol id="skies" class="months" aria-label="The weather of your twelve months"></ol>
+    <svg class="ridge" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path class="far" d="M0 24Q180 2 400 22T820 16 1200 14V40H0z"/><path class="near" d="M0 34Q260 18 520 32T1200 24V40H0z"/></svg>
+  </header>
+
+  <div class="week">
+    <h2>Your seven days</h2>
+    <p class="where" id="where"></p>
+    <ol id="stops" aria-label="The seven days"></ol>
+    <a class="pill report-link" href="#report">Your report</a>
+  </div>
+
+  <div id="dayCard" class="day-card">
+    <div>
+      <p id="dcDo"></p>
+      <p class="caption" id="dcSaved"></p>
+      <div id="dcProgress"><div class="progress" aria-hidden="true"><span id="dcBar"></span></div><p class="caption" id="dcCount"></p></div>
+    </div>
+    <a class="pill primary" id="dcOpen" href="#day1">Start day 1</a>
+  </div>
+</section>
+
+<!-- DAY 1 -->
+<section id="view-day1" class="view" data-view="day1" hidden>
+  <header class="cover">
+    <canvas aria-hidden="true"></canvas>
+    <div class="cover-in">
+      <div class="cover-words">
+        <p class="eyebrow">Day 1 · 22 December · Present</p>
+        <h1 tabindex="-1">Year map</h1>
+        <p>A weather and a few lines for each month. A blank month is fine.</p>
+        <button type="button" id="energyChip" class="energy-chip"></button>
+      </div>
+    </div>
+    <svg class="ridge" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path class="far" d="M0 24Q180 2 400 22T820 16 1200 14V40H0z"/><path class="near" d="M0 34Q260 18 520 32T1200 24V40H0z"/></svg>
+  </header>
+
+  <div class="work">
+    <div>
+  <article class="card" id="entry">
+    <div id="entryInner">
+      <h2 id="month"></h2>
+      <p id="jog" class="muted extra"></p>
+      <div id="moods" class="chips" role="radiogroup" aria-label="Weather of the month"></div>
+      <label for="note">What happened</label>
+      <textarea id="note" maxlength="5000" rows="4" placeholder="• "></textarea>
+      <div class="extra">
+        <label for="headline">Title for the month</label>
+        <div class="field-row">
+          <input id="headline" type="text" maxlength="120" placeholder="A few words of your own" autocomplete="off">
+          <button type="button" id="suggest" class="pill quiet small">Suggest</button>
+        </div>
+        <button type="button" id="useTitle" class="pill small suggestion" hidden></button>
+        <p id="titleNote" class="muted caption" role="status"></p>
+      </div>
+    </div>
+  </article>
+
+  <article class="card extra" id="surprises" hidden>
+    <h2 id="surprisesTitle" tabindex="-1">Three surprises</h2>
+    <p class="muted">Looking at your months, what did you not expect to see? Any of these can stay blank.</p>
+    <label for="s1">First</label><input id="s1" type="text" maxlength="300" autocomplete="off">
+    <label for="s2">Second</label><input id="s2" type="text" maxlength="300" autocomplete="off">
+    <label for="s3">Third</label><input id="s3" type="text" maxlength="300" autocomplete="off">
+  </article>
+  <article class="card lens extra" id="lens1" hidden></article>
+  <nav class="year-map" id="yearMap" aria-labelledby="mapTitle">
+    <button type="button" id="prev" class="pill small" aria-label="Previous month">Back</button>
+    <div class="map">
+      <p id="mapTitle" class="map-title" role="status"></p>
+      <div id="panes" class="panes"></div>
+    </div>
+    <button type="button" id="next" class="pill primary">Next month</button>
+  </nav>
+    </div>
+  </div>
+</section>
+
+<!-- DAYS 2 to 7: same shell, filled by days.js -->
+<section id="view-day" class="view" data-view="day" hidden>
+  <header class="cover">
+    <canvas aria-hidden="true"></canvas>
+    <div class="cover-in">
+      <div class="cover-words">
+        <p class="eyebrow" id="dEyebrow"></p>
+        <h1 tabindex="-1" id="dTitle"></h1>
+        <p id="dIntro"></p>
+        <button type="button" id="dEnergy" class="energy-chip"></button>
+      </div>
+    </div>
+    <ol id="dStrip" class="months mini" aria-label="The weather of your twelve months"></ol>
+    <svg class="ridge" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path class="far" d="M0 24Q180 2 400 22T820 16 1200 14V40H0z"/><path class="near" d="M0 34Q260 18 520 32T1200 24V40H0z"/></svg>
+  </header>
+
+  <div class="work">
+    <div id="dayMain"></div>
+  </div>
+</section>
+
+<!-- REPORT -->
+<section id="view-report" class="view" data-view="report" hidden>
+  <header class="cover">
+    <canvas aria-hidden="true"></canvas>
+    <div class="cover-in">
+      <div class="cover-words">
+        <p class="eyebrow">Your report</p>
+        <h1 tabindex="-1">The almanac of 2026</h1>
+        <p>Built only from what you wrote or approved.</p>
+      </div>
+    </div>
+    <svg class="ridge" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path class="far" d="M0 24Q180 2 400 22T820 16 1200 14V40H0z"/><path class="near" d="M0 34Q260 18 520 32T1200 24V40H0z"/></svg>
+  </header>
+
+  <article class="sheet" id="sheet"></article>
+  <div class="row centre report-actions">
+    <a class="pill" href="#home">Back home</a>
+    <button type="button" class="pill primary" id="print">Print on A4</button>
+  </div>
+</section>
+
+<!-- SETUP: welcome, saving, lenses, Gemini. One task on each screen. -->
+<section id="view-setup" class="view setup" data-view="setup" hidden>
+  <header class="cover">
+    <canvas aria-hidden="true"></canvas>
+    <div class="cover-in">
+      <div class="cover-words">
+        <p class="eyebrow" id="setupEyebrow"></p>
+        <h1 tabindex="-1" id="setupTitle"></h1>
+        <p id="setupIntro"></p>
+      </div>
+    </div>
+    <svg class="ridge" viewBox="0 0 1200 40" preserveAspectRatio="none" aria-hidden="true"><path class="far" d="M0 24Q180 2 400 22T820 16 1200 14V40H0z"/><path class="near" d="M0 34Q260 18 520 32T1200 24V40H0z"/></svg>
+  </header>
+
+  <div class="card setup-card">
+    <ol class="steps" id="setupSteps" aria-label="Setup progress">
+      <li><span>Welcome</span></li><li><span>Saving</span></li><li><span>Lenses</span></li><li><span>Gemini</span></li>
+    </ol>
+
+    <div data-step="welcome">
+      <h2>Before you begin</h2>
+      <p>You will make two keys on GitHub: one to save your journal and one to read your lenses. A Gemini key is optional. Keys stay in this browser.</p>
+      <div class="row end"><a class="pill primary" href="#setup/saving">Begin</a></div>
+    </div>
+
+    <form id="savingForm" data-step="saving" novalidate hidden>
+      <h2>Connect GitHub saving</h2>
+      <ol class="how">
+        <li><a href="https://github.com/new" target="_blank" rel="noopener noreferrer">Create a repository</a> named <code>reflection-journal-data</code> and set it to <strong>Private</strong>.</li>
+        <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a fine-grained token</a> for <strong>only that repository</strong>, with <strong>Contents: Read and write</strong>. Pick an expiry after June 2027, so your reviews still open.</li>
+        <li>Paste it below.</li>
+      </ol>
+    <label for="token">GitHub saving token</label>
+    <div class="field-row">
+      <input id="token" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" aria-describedby="tokenMsg">
+      <button type="button" id="reveal" class="pill quiet small" aria-pressed="false">Show</button>
+    </div>
+    <p id="tokenMsg" class="msg" role="status"></p>
+      <div class="row between">
+        <a class="pill" href="#welcome">Back</a>
+        <button type="submit" id="check" class="pill primary">Check and save</button>
+      </div>
+    </form>
+
+    <form id="lensForm" data-step="lenses" novalidate hidden>
+      <h2>Load your lenses</h2>
+      <ol class="how">
+        <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Create a second token</a> for <strong>only <code>lens-skills</code></strong>, with <strong>Contents: Read-only</strong>.</li>
+        <li>Paste it below.</li>
+      </ol>
+    <label for="lensToken">Lens token (read-only)</label>
+    <div class="field-row">
+      <input id="lensToken" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_…" aria-describedby="lensMsg">
+      <button type="button" id="lensReveal" class="pill quiet small" aria-pressed="false">Show</button>
+    </div>
+    <p id="lensMsg" class="msg" role="status"></p>
+      <ul id="lensList" class="lens-list" aria-label="Lenses found"></ul>
+      <div class="row between">
+        <a class="pill" href="#setup/saving">Back</a>
+        <button type="submit" id="lensCheck" class="pill primary">Load lenses</button>
+      </div>
+    </form>
+
+    <form id="aiForm" data-step="gemini" novalidate hidden>
+      <h2>Add Gemini (optional)</h2>
+      <ol class="how">
+        <li>In <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Google AI Studio</a>, claim your Google AI Pro cloud credits ($5 minimum prepayment).</li>
+        <li>Create an API key. Restrict it to the Gemini API and to this website’s address.</li>
+        <li>Set a spend cap, then paste the key below.</li>
+      </ol>
+    <label for="aiKey">Gemini key</label>
+    <div class="field-row">
+      <input id="aiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste the key" aria-describedby="aiMsg">
+      <button type="button" id="aiReveal" class="pill quiet small" aria-pressed="false">Show</button>
+    </div>
+    <p id="aiMsg" class="msg" role="status"></p>
+      <label for="aiModel">Model</label>
+      <input id="aiModel" type="text" autocomplete="off" spellcheck="false">
+      <div class="row between">
+        <a class="pill" href="#setup/lenses">Back</a>
+        <span class="row tight">
+          <button type="button" id="skipAi" class="pill">Skip AI</button>
+          <button type="submit" id="aiCheck" class="pill primary">Test the key</button>
+        </span>
+      </div>
+    </form>
+  </div>
+</section>
+
+</main>
+
+<p class="saved muted caption"><span id="saved" role="status"></span> <a id="savedFix" href="#setup/saving" hidden>Set up saving</a></p>
+
+<!-- Arrival: the energy check as a sunrise you raise yourself -->
+<dialog id="arrive" class="arrive" aria-labelledby="arriveTitle">
+  <div class="arrive-inner">
+    <p class="eyebrow" id="arriveDay">Day 1 · before you begin</p>
+    <h2 id="arriveTitle" tabindex="-1">How high is your sun today?</h2>
+    <p id="arriveNote">Drag the sun, or choose a number. 1 is running on empty, 5 is plenty.</p>
+    <div id="sunStage" class="sun-stage" aria-hidden="true">
+      <div class="rising-sun"></div>
+    </div>
+    <div id="arriveLevels" class="levels" role="radiogroup" aria-labelledby="arriveTitle"></div>
+    <div class="row arrive-actions">
+      <button type="button" id="skipArrive" class="pill">Skip</button>
+      <button type="button" id="stepIn" class="pill primary">Step into your year</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settingsTitle">
+  <h2 id="settingsTitle">Settings</h2>
+  <label class="switch"><span>Reduce motion<small id="motionNote">Movement becomes a short fade.</small></span><input type="checkbox" id="reduce" role="switch"></label>
+  <label class="switch"><span>Soft sounds<small>The weather of the month you are on. Off to begin with.</small></span><input type="checkbox" id="sound" role="switch"></label>
+  <label class="switch"><span>Gemini help<small id="aiState"></small></span><input type="checkbox" id="ai" role="switch"></label>
+  <label for="model">Gemini model</label>
+  <input id="model" type="text" autocomplete="off" spellcheck="false">
+  <div class="connections">
+    <p><strong>Saving</strong><br><span id="savingState"></span></p>
+    <p><strong>Lenses</strong><br><span id="lensState"></span></p>
+    <div class="row">
+      <button type="button" id="goSetup" class="pill quiet small">Open setup</button>
+      <button type="button" id="forget" class="pill quiet small">Forget keys</button>
+    </div>
+    <div id="forgetAsk" hidden>
+      <p id="forgetText"></p>
+      <div class="row">
+        <button type="button" id="forgetNo" class="pill small">Keep them</button>
+        <button type="button" id="forgetYes" class="pill small">Forget keys</button>
+      </div>
+    </div>
+    <p id="forgetDone" role="status"></p>
+  </div>
+  <div class="row end"><button type="button" class="pill" id="closeSettings">Close</button></div>
+</dialog>
+
+<dialog id="conflict" aria-labelledby="conflictTitle">
+  <h2 id="conflictTitle" tabindex="-1"></h2>
+  <p>This changed on another device too. Which one should be kept?</p>
+  <h3>On this device</h3><pre id="mine"></pre>
+  <h3>On GitHub</h3><pre id="theirs"></pre>
+  <div class="row end">
+    <button type="button" class="pill" id="keepTheirs">Keep GitHub’s</button>
+    <button type="button" class="pill" id="keepMine">Keep this device’s</button>
+  </div>
+</dialog>
+
+</body>
+</html>

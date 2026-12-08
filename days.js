@@ -1,0 +1,417 @@
+'use strict';
+// Days 2 to 7, the lens panel and the report. Each day keeps one record: day2 … day7, report.
+// Everything a person typed is put on screen as text, never as markup.
+
+const AREAS = ['Health', 'Relationships', 'Work', 'Money', 'Learning', 'Rest and play', 'Home and place'];
+const QUESTIONS = ['What did a good week look like?', 'What did you worry about most?', 'What did you want more of?', 'How did you spend a free evening?'];
+const INTROS = [
+  '',
+  'Moments from your year, one at a time: was each a gain, a cost, or both?',
+  'Show what each part of life drains or charges right now.',
+  'Answer the same questions as you were in 2023, and as you are now.',
+  'Write about your best possible 2029, then compare your own words in pairs.',
+  'You have 100 tokens of time and attention for 2027. Spend them.',
+  'It is June 2027 and the plan did not happen. Write what got in the way.'
+];
+const BLANK = {
+  day2: () => ({items: [], outside: '', summary: '', done: false}),
+  day3: () => ({areas: {}, loops: '', summary: '', done: false}),
+  day4: () => ({answers: {}, patterns: [0, 1, 2].map(() => ({text: '', verdict: ''})), summary: '', done: false}),
+  day5: () => ({vision: '', words: [], asked: [], wins: {}, keep: [], regret: '', summary: '', done: false}),
+  day6: () => ({options: [], spare: '', commitments: [], notdoing: '', summary: '', done: false}),
+  day7: () => ({letter: '', plans: {}, sealed: false, summary: '', done: false})
+};
+const record = n => ({...BLANK['day' + n](), ...store.get('day' + n)});
+
+/* ---------- small building blocks ---------- */
+function node(tag, props, ...children) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k.startsWith('on')) n[k] = v;
+    else if (k === 'value') n.value = v;
+    else if (k === 'style') n.style.cssText = v;      // a style attribute would be blocked by the security policy
+    else n.setAttribute(k, v === true ? '' : v);
+  }
+  n.append(...children.flat(Infinity).filter(c => c !== null && c !== undefined && c !== false));
+  return n;
+}
+const card = (title, ...children) => node('article', {class: 'card'}, title && node('h2', null, title), ...children);
+const button = (text, onclick, cls = 'pill small', props = {}) => node('button', {type: 'button', class: cls, onclick, ...props}, text);
+
+// a labelled text field that saves as you type
+function field(id, label, value, oninput, props = {}) {
+  const tag = props.rows ? 'textarea' : 'input';
+  const input = node(tag, {id, 'data-k': id, type: tag === 'input' ? 'text' : undefined, maxlength: 4000, autocomplete: 'off', value, ...props});
+  input.oninput = () => oninput(input.value);
+  return [node('label', {for: id}, label), input];
+}
+// one text area where every line becomes a bullet
+function bullets(id, label, value, oninput, rows = 4) {
+  const parts = field(id, label, value, () => {}, {rows, placeholder: '• '}), area = parts[1];
+  area.onfocus = () => { if (!area.value) { area.value = '• '; area.setSelectionRange(2, 2); } };
+  area.onblur = () => { if (area.value.trim() === '•') area.value = ''; };
+  area.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); area.setRangeText('\n• ', area.selectionStart, area.selectionEnd, 'end'); oninput(area.value); } };
+  area.oninput = () => {
+    const at = area.selectionStart, fix = s => s.replace(/^(?!•)(?=.)/gm, '• '), fixed = fix(area.value);
+    if (fixed !== area.value) { const pos = fix(area.value.slice(0, at)).length; area.value = fixed; area.setSelectionRange(pos, pos); }
+    oninput(area.value.trim() === '•' ? '' : area.value);
+  };
+  return parts;
+}
+
+/* ---------- lens questions: after the activity, before your five lines ---------- */
+// The real chat is a later build step. window.SAMPLE_LENS is set only by the screens page,
+// to show how it will go: one question, your answer, the next, then a draft you can correct.
+const talks = {};
+function renderLens(host, day) {
+  const sample = window.SAMPLE_LENS;
+  const head = [node('h2', null, 'Questions to think with')];
+  if (!sample) {
+    host.replaceChildren(...head, node('p', {class: 'muted'}, gemini.on ? 'After the activity, one question at a time will appear here. This part is not connected yet.' : 'Gemini is off, so there are no questions. Everything else works.'));
+    return;
+  }
+  const talk = talks[day] || (talks[day] = {said: [], at: 0});
+  const ask = q => `As per the lens '${q.lens}' from the '${q.skill}' skill: ${q.question}`;
+  const current = sample.questions[talk.at];
+  let reply = '';
+  const move = answer => {
+    talk.said.push({q: ask(current), a: answer});
+    talk.at++;
+    renderLens(host, day);
+    const next = host.querySelector('textarea, button'); if (next) next.focus({preventScroll: true});
+  };
+  const draft = () => {
+    const area = $('summary');
+    if (area && !area.value.trim()) { area.value = sample.draft; area.dispatchEvent(new Event('input')); talk.note = 'Drafted below. Change anything before you finish the day.'; }
+    else talk.note = 'You have already written your lines, so they are left as they are.';
+    renderLens(host, day);
+  };
+  host.replaceChildren(...head,
+    node('p', {class: 'muted'}, 'One at a time, at most four. Skip any of them.'),
+    ...talk.said.flatMap(s => [node('p', {class: 'bubble'}, s.q), s.a ? node('p', {class: 'bubble mine'}, s.a) : node('p', {class: 'muted caption'}, 'Skipped. This lens will not come back.')]),
+    ...(current ? [
+      node('p', {class: 'bubble'}, ask(current)),
+      node('textarea', {id: 'reply' + day, 'aria-label': 'Your answer', placeholder: 'Answer in your own words', oninput: e => { reply = e.target.value; }}),
+      node('div', {class: 'row between'}, button('Not this lens', () => move(''), 'pill small quiet'), button('Send', () => { if (reply.trim()) move(reply.trim()); }))
+    ] : [
+      day > 1 ? node('div', {class: 'row'}, button('Draft my five lines', draft)) : node('p', {class: 'muted'}, 'That is all for today.'),
+      talk.note && node('p', {class: 'muted caption', role: 'status'}, talk.note)
+    ]).filter(Boolean));
+}
+
+/* ---------- the shell around a day ---------- */
+let dayRec, dayNumber;
+const commit = () => store.set('day' + dayNumber, dayRec);
+// redraw the activity after a choice, keeping keyboard focus where it was
+function redraw() {
+  const key = document.activeElement && document.activeElement.dataset.k;
+  const parts = ACTIVITIES[dayNumber](dayRec);
+  const lens = node('article', {class: 'card lens extra'});
+  renderLens(lens, dayNumber);
+  $('dayMain').replaceChildren(...parts.flat().filter(Boolean), lens, summaryCard(), finishRow());
+  if (key) { const next = $('dayMain').querySelector(`[data-k="${CSS.escape(key)}"]`); if (next) next.focus({preventScroll: true}); }
+}
+const change = () => { commit(); redraw(); };
+
+function summaryCard() {
+  return node('article', {class: 'card summary extra'},
+    node('h2', null, 'Your day in five lines'),
+    node('p', {class: 'muted'}, 'Write them yourself. Drafting with Gemini is not connected yet.'),
+    bullets('summary', 'Up to five lines', dayRec.summary, v => { dayRec.summary = v.split('\n').slice(0, 5).join('\n'); commit(); }, 5));
+}
+function finishRow() {
+  return node('div', {class: 'finish'},
+    node('a', {class: 'pill', href: '#home'}, 'Back home'),
+    button(`Finish day ${dayNumber}`, () => { dayRec.done = true; commit(); store.flush(); location.hash = '#home'; }, 'pill primary'));
+}
+
+function renderDay(n) {
+  const [name, date, tense] = DAYS[n - 1];
+  dayNumber = n; dayRec = record(n);
+  $('dEyebrow').textContent = `Day ${n} · ${date.replace('Dec', 'December')} · ${tense}`;
+  $('dTitle').textContent = name;
+  $('dIntro').textContent = INTROS[n - 1];
+  monthStrip($('dStrip'));
+  redraw();
+}
+
+/* ---------- day 2: card sort ---------- */
+function moments() {
+  return data.months.flatMap((m, i) => m.note.split('\n').map(t => t.replace(/^\s*•\s*/, '').trim()).filter(Boolean)
+    .map(text => ({id: `${i}:${text}`, text, from: MONTHS[i]})));
+}
+function balance(gains, costs) {
+  const NS = 'http://www.w3.org/2000/svg';
+  const make = (tag, attrs, text) => { const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (text) n.textContent = text; return n; };
+  const svg = make('svg', {class: 'beam', viewBox: '0 0 520 170', role: 'img', 'aria-label': `Balance: ${gains} gains and ${costs} costs`});
+  const arm = make('g', {class: 'arm'});
+  arm.append(make('line', {x1: 90, y1: 46, x2: 430, y2: 46}));
+  for (const [x, label] of [[90, `Gains ${gains}`], [430, `Costs ${costs}`]]) {
+    arm.append(make('line', {x1: x, y1: 46, x2: x, y2: 86}), make('path', {class: 'pan', d: `M${x - 62} 86h124q-8 34-62 34t-62-34z`}), make('text', {x, y: 108}, label));
+  }
+  arm.style.transform = `rotate(${Math.max(-9, Math.min(9, (costs - gains) * 1.6))}deg)`;
+  svg.append(make('path', {class: 'post', d: 'M254 46h12v108h-12zM214 154h92v10h-92z'}), arm);
+  return svg;
+}
+function day2(r) {
+  const sorted = new Map(r.items.map(i => [i.id, i]));
+  const waiting = moments().filter(m => !sorted.has(m.id));
+  const next = waiting[0];
+  const sortAs = (m, sort) => { r.items.push({...m, sort, top: false}); change(); };
+  const kept = side => r.items.filter(i => i.sort === side || i.sort === 'both');
+
+  const pile = (side, title) => {
+    const list = kept(side), topKey = side === 'gain' ? 'topGain' : 'topCost';
+    const starred = list.filter(i => i[topKey]).length;
+    const box = node('div', {class: 'pile'},
+      node('h3', null, title),
+      node('p', {class: 'muted caption'}, `Mark up to 5 that matter most. ${starred} marked.`),
+      node('ul', null, list.map(i => node('li', {class: i[topKey] ? 'top' : null},
+        node('span', null, i.text, i.sort === 'both' ? ' (both)' : ''),
+        node('span', {class: 'row tight'},
+          button(i[topKey] ? 'Top ✓' : 'Top', () => { i[topKey] = !i[topKey]; change(); }, 'pill small quiet', {'aria-pressed': String(!!i[topKey]), disabled: !i[topKey] && starred >= 5, 'data-k': side + 'top' + i.id}),
+          button('Undo', () => { r.items.splice(r.items.indexOf(i), 1); change(); }, 'pill small quiet', {'aria-label': 'Sort again: ' + i.text}))))));
+    box.ondragover = e => { if (next) { e.preventDefault(); box.classList.add('over'); } };
+    box.ondragleave = () => box.classList.remove('over');
+    box.ondrop = e => { e.preventDefault(); if (next) sortAs(next, side); };
+    return box;
+  };
+
+  let addText = '', addArea = AREAS[0], addSide = 'gain';
+  const add = () => { if (!addText.trim()) return; r.items.push({id: 'a:' + Date.now(), text: addText.trim(), from: addArea, sort: addSide}); change(); };
+
+  return [
+    card(next ? 'Sort this moment' : 'All moments sorted',
+      next ? node('div', {class: 'moment', draggable: 'true', ondragstart: e => e.dataTransfer.setData('text/plain', next.id)}, next.text, node('small', null, `${next.from} · ${waiting.length} left. Drag it to a side, or use the buttons.`))
+        : node('p', {class: 'muted'}, moments().length ? 'Add anything that is missing below.' : 'Day 1 has no notes yet. You can add moments here instead.'),
+      next && node('div', {class: 'row sorts'}, [['gain', 'Gain'], ['both', 'Both'], ['cost', 'Cost'], ['skip', 'Leave out']].map(([k, t]) => button(t, () => sortAs(next, k), 'pill', {'data-k': 'sort' + k}))),
+      balance(kept('gain').length, kept('cost').length),
+      node('div', {class: 'two'}, pile('gain', 'Gains'), pile('cost', 'Costs'))),
+    node('article', {class: 'card extra'},
+      node('h2', null, 'What is missing?'),
+      node('p', {class: 'muted'}, 'Think through each part of life.'),
+      field('missing', 'A gain or cost not on a card', '', v => { addText = v; }),
+      node('div', {class: 'two'},
+        node('div', null, node('label', {for: 'area'}, 'Life area'), node('select', {id: 'area', onchange: e => { addArea = e.target.value; }}, AREAS.map(a => node('option', null, a)))),
+        node('div', null, node('label', {for: 'side'}, 'It was a'), node('select', {id: 'side', onchange: e => { addSide = e.target.value; }}, [['gain', 'Gain'], ['cost', 'Cost'], ['both', 'Both']].map(([v, t]) => node('option', {value: v}, t))))),
+      node('div', {class: 'row end'}, button('Add it', add))),
+    node('article', {class: 'card extra'},
+      node('h2', null, 'The view from outside'),
+      node('p', {class: 'muted'}, 'A kind friend watched your whole year and reads these two lists. What would they say?'),
+      field('outside', 'Their reply, as you imagine it', r.outside, v => { r.outside = v; commit(); }, {rows: 4}))
+  ];
+}
+
+/* ---------- day 3: battery ---------- */
+const LEVELS = ['Drains a lot', 'Drains', 'Drains a little', 'Neither', 'Charges a little', 'Charges', 'Charges a lot'];
+function day3(r) {
+  const gauges = node('div', {class: 'gauges'});
+  const drawGauges = () => gauges.replaceChildren(...AREAS.map(a => {
+    const level = (r.areas[a] || {}).level || 0;
+    const fill = (cls, on) => node('span', {class: cls, style: `height:${on ? Math.abs(level) / 3 * 50 : 0}%`});
+    return node('div', {class: 'gauge'}, node('div', {class: 'cell', role: 'img', 'aria-label': `${a}: ${LEVELS[level + 3]}`}, fill('charge', level > 0), fill('drain', level < 0)), a);
+  }));
+  drawGauges();
+  const rows = AREAS.map((a, i) => {
+    const now = r.areas[a] || {level: 0, why: ''};
+    const out = node('output', {for: 'lv' + i}, LEVELS[now.level + 3]);
+    const slider = node('input', {id: 'lv' + i, type: 'range', min: -3, max: 3, step: 1, value: now.level, 'aria-valuetext': LEVELS[now.level + 3]});
+    const why = node('input', {type: 'text', maxlength: 300, value: now.why, placeholder: 'One line: why?', 'aria-label': `Why, for ${a}`});
+    const keep = () => { r.areas[a] = {level: Number(slider.value), why: why.value}; commit(); };
+    slider.oninput = () => { keep(); out.textContent = LEVELS[Number(slider.value) + 3]; slider.setAttribute('aria-valuetext', out.textContent); drawGauges(); };
+    why.oninput = keep;
+    return node('div', {class: 'area'}, node('label', {for: 'lv' + i}, a), node('div', null, slider, out), why);
+  });
+  return [
+    card('Your energy map', node('p', {class: 'muted'}, 'Above the dashed line charges you, below it drains you.'), gauges),
+    card('Part by part', node('p', {class: 'muted'}, 'Slide left for drains, right for charges.'), rows),
+    node('article', {class: 'card extra'}, node('h2', null, 'Open loops'), node('p', {class: 'muted'}, 'Unfinished things that still take up room.'),
+      bullets('loops', 'One per line', r.loops, v => { r.loops = v; commit(); }))
+  ];
+}
+
+/* ---------- day 4: then and now ---------- */
+function day4(r) {
+  const answer = (q, when, label) => {
+    const key = `${q}:${when}`;
+    return node('textarea', {'data-k': key, 'aria-label': `${QUESTIONS[q]} ${label}`, value: r.answers[key] || '', maxlength: 2000, oninput: e => { r.answers[key] = e.target.value; commit(); }});
+  };
+  return [
+    card('Two of you',
+      node('div', {class: 'pair-head'}, node('h3', null, 'You in 2023'), node('h3', null, 'You in 2026')),
+      QUESTIONS.map((q, i) => [node('p', {class: 'question'}, q), node('div', {class: 'two'}, answer(i, 'then', '2023'), answer(i, 'now', '2026'))])),
+    card('Three patterns',
+      node('p', {class: 'muted'}, 'What keeps happening? Decide what to do with each.'),
+      r.patterns.map((p, i) => node('div', {class: 'pattern'},
+        field('pattern' + i, `Pattern ${i + 1}`, p.text, v => { p.text = v; commit(); }),
+        node('div', {class: 'row', role: 'group', 'aria-label': `What to do with pattern ${i + 1}`},
+          ['Keep', 'Revise', 'Retire'].map(v => button(v, () => { p.verdict = p.verdict === v ? '' : v; change(); }, 'pill small quiet', {'aria-pressed': String(p.verdict === v), 'data-k': `v${i}${v}`}))))))
+  ];
+}
+
+/* ---------- day 5: values knockout ---------- */
+const pairsOf = words => words.flatMap((a, i) => words.slice(i + 1).map(b => [a, b]));
+function day5(r) {
+  let word = '';
+  const addWord = () => {
+    const w = word.trim();
+    if (!w || r.words.includes(w) || r.words.length >= 8) return;
+    r.words.push(w); change(); const next = $('word'); if (next) next.focus();
+  };
+  const input = field('word', 'A word of your own, up to 8', '', v => { word = v; }, {maxlength: 30});
+  input[1].onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addWord(); } };
+  const pairs = pairsOf(r.words), open = pairs.filter(([a, b]) => !r.asked.includes(`${a}|${b}`));
+  const pick = (winner, [a, b]) => { r.asked.push(`${a}|${b}`); r.wins[winner] = (r.wins[winner] || 0) + 1; change(); };
+  const ranked = [...r.words].sort((a, b) => (r.wins[b] || 0) - (r.wins[a] || 0));
+  return [
+    card('Your best possible 2029',
+      node('p', {class: 'muted'}, 'An ordinary good day, three years from now. Where are you, who is there, what are you doing?'),
+      field('vision', 'Write freely', r.vision, v => { r.vision = v; commit(); }, {rows: 6})),
+    card('The words in it',
+      node('p', {class: 'muted'}, 'Pick the words that matter from what you wrote.'),
+      input, node('div', {class: 'row end'}, button('Add word', addWord)),
+      node('ul', {class: 'words'}, r.words.map(w => node('li', null, button(`${w} ✕`, () => {
+        r.words = r.words.filter(x => x !== w); r.keep = r.keep.filter(x => x !== w); r.asked = r.asked.filter(k => !k.split('|').includes(w)); delete r.wins[w]; change();
+      }, 'pill small quiet', {'aria-label': 'Remove ' + w}))))),
+    pairs.length > 0 && card(open.length ? 'Which matters more?' : 'Every pair compared',
+      open.length ? [node('p', {class: 'muted caption'}, `Pair ${pairs.length - open.length + 1} of ${pairs.length}`),
+        node('div', {class: 'versus'}, button(open[0][0], () => pick(open[0][0], open[0]), 'choice', {'data-k': 'left'}), node('span', {class: 'muted'}, 'or'), button(open[0][1], () => pick(open[0][1], open[0]), 'choice', {'data-k': 'right'}))]
+        : node('div', {class: 'row'}, button('Compare again', () => { r.asked = []; r.wins = {}; change(); }, 'pill small quiet'))),
+    r.words.length >= 3 && card('Keep three to five',
+      node('p', {class: 'muted'}, `In the order your choices put them. ${r.keep.length} kept.`),
+      node('div', {class: 'row'}, ranked.map(w => button(w, () => { r.keep = r.keep.includes(w) ? r.keep.filter(x => x !== w) : [...r.keep, w]; change(); }, 'pill', {'aria-pressed': String(r.keep.includes(w)), disabled: !r.keep.includes(w) && r.keep.length >= 5, 'data-k': 'keep' + w}))),
+      field('regret', 'The regret test: “At 80, I would regret not…”', r.regret, v => { r.regret = v; commit(); }))
+  ];
+}
+
+/* ---------- day 6: 100 tokens ---------- */
+function day6(r) {
+  const spent = () => r.options.reduce((sum, o) => sum + o.tokens, 0);
+  const left = 100 - spent();
+  let name = '';
+  const addOption = () => { const n = name.trim(); if (!n || r.options.some(o => o.name === n)) return; r.options.push({name: n, tokens: 0, cost: ''}); change(); const next = $('option'); if (next) next.focus(); };
+  const input = field('option', 'Something you might give 2027 to', '', v => { name = v; }, {maxlength: 80});
+  input[1].onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addOption(); } };
+  const give = (o, by) => { o.tokens = Math.max(0, Math.min(o.tokens + by, o.tokens + (100 - spent()))); change(); };
+  const chosen = r.commitments.map(c => c.option);
+  const moneyTotal = node('p', {class: 'muted', role: 'status'});
+  const total = () => {
+    const cost = r.options.filter(o => o.tokens).reduce((sum, o) => sum + (Number(o.cost) || 0), 0), spare = Number(r.spare) || 0;
+    moneyTotal.textContent = !cost ? 'Add a monthly cost to the options that need money.' : !spare ? `Together they need ${cost} a month.` : cost <= spare ? `Together they need ${cost} a month, within the ${spare} you can spare.` : `Together they need ${cost} a month, which is ${cost - spare} more than you can spare.`;
+  };
+  total();
+  return [
+    card('Spend your tokens',
+      node('p', {class: 'left', role: 'status'}, `${left} left`),
+      input, node('div', {class: 'row end'}, button('Add option', addOption)),
+      r.options.map((o, i) => node('div', {class: 'option'},
+        node('strong', null, o.name),
+        node('span', {class: 'row tight'},
+          button('−5', () => give(o, -5), 'pill small quiet', {'aria-label': `5 fewer for ${o.name}`, disabled: !o.tokens, 'data-k': 'less' + i}),
+          button('+5', () => give(o, 5), 'pill small quiet', {'aria-label': `5 more for ${o.name}`, disabled: !left, 'data-k': 'more' + i}),
+          button('Remove', () => { r.options.splice(i, 1); r.commitments = r.commitments.filter(c => c.option !== o.name); change(); }, 'pill small quiet')),
+        node('span', {class: 'count'}, String(o.tokens)),
+        node('div', {class: 'bar', 'aria-hidden': 'true'}, node('span', {style: `width:${o.tokens}%`}))))),
+    r.options.length > 0 && node('article', {class: 'card extra'},
+      node('h2', null, 'Check against money'),
+      node('p', {class: 'muted'}, 'Round monthly figures are enough. Never account numbers. You will be asked before any figure goes to Gemini.'),
+      field('spare', 'What you can spare each month', r.spare, v => { r.spare = v; commit(); total(); }, {type: 'number', min: 0}),
+      r.options.filter(o => o.tokens).map((o, i) => field('cost' + i, `Monthly cost of ${o.name}`, o.cost, v => { o.cost = v; commit(); total(); }, {type: 'number', min: 0})),
+      moneyTotal),
+    card('Up to three commitments',
+      r.options.length ? node('div', {class: 'row'}, r.options.map(o => button(o.name, () => {
+        if (chosen.includes(o.name)) r.commitments = r.commitments.filter(c => c.option !== o.name);
+        else r.commitments.push({option: o.name, why: '', step: '', date: '', sign: ''});
+        change();
+      }, 'pill', {'aria-pressed': String(chosen.includes(o.name)), disabled: !chosen.includes(o.name) && chosen.length >= 3, 'data-k': 'c' + o.name}))) : node('p', {class: 'muted'}, 'Add options above, then choose from them.'),
+      r.commitments.map((c, i) => node('div', {class: 'commit'}, node('h3', null, c.option),
+        field('why' + i, 'Why this one', c.why, v => { c.why = v; commit(); }),
+        node('div', {class: 'two'},
+          node('div', null, field('step' + i, 'First step', c.step, v => { c.step = v; commit(); })),
+          node('div', null, field('date' + i, 'By when', c.date, v => { c.date = v; commit(); }, {type: 'date'}))),
+        field('sign' + i, 'A sign it is working', c.sign, v => { c.sign = v; commit(); })))),
+    card('Not doing in 2027', bullets('notdoing', 'What you are saying no to', r.notdoing, v => { r.notdoing = v; commit(); }))
+  ];
+}
+
+/* ---------- day 7: the letter ---------- */
+function envelope(open) {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 -46 220 180'); svg.setAttribute('class', 'envelope' + (open ? ' open' : '')); svg.setAttribute('aria-hidden', 'true');
+  for (const [tag, attrs] of [['rect', {class: 'body', x: 10, y: 20, width: 200, height: 110, rx: 8}], ['path', {class: 'flap', d: 'M10 20L110 82 210 20z'}], ['circle', {class: 'seal', cx: 110, cy: 78, r: 14}]]) {
+    const n = document.createElementNS(NS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); svg.append(n);
+  }
+  return svg;
+}
+function day7(r) {
+  const commitments = record(6).commitments;
+  const rows = commitments.length ? commitments.map(c => c.option) : ['Your plan'];
+  const art = envelope(!r.sealed);
+  return [
+    node('article', {class: 'card letter'},
+      node('h2', null, 'June 2027'),
+      node('p', {class: 'muted'}, 'It did not happen. Write to yourself in December about why.'),
+      field('letter', 'Dear me,', r.letter, v => { r.letter = v; commit(); }, {rows: 8, maxlength: 6000})),
+    card('When it gets in the way',
+      node('p', {class: 'muted'}, commitments.length ? 'One obstacle and one plan for each commitment.' : 'Day 6 has no commitments yet, so plan for the year as a whole.'),
+      rows.map((name, i) => {
+        const p = r.plans[name] || {obstacle: '', iff: '', then: ''};
+        const keep = (k, v) => { p[k] = v; r.plans[name] = p; commit(); };
+        return node('div', {class: 'commit'}, node('h3', null, name),
+          field('obstacle' + i, 'The likeliest obstacle', p.obstacle, v => keep('obstacle', v)),
+          node('div', {class: 'two'},
+            node('div', null, field('iff' + i, 'If…', p.iff, v => keep('iff', v))),
+            node('div', null, field('then' + i, 'then I will…', p.then, v => keep('then', v)))));
+      })),
+    card(null, art,
+      node('p', {class: 'muted centre'}, r.sealed ? 'Sealed. Open your report whenever you like.' : 'Seal the letter when it says what you mean.'),
+      node('div', {class: 'row centre'},
+        button(r.sealed ? 'Open the seal' : 'Seal the letter', () => {
+          r.sealed = !r.sealed; commit(); art.classList.toggle('open', !r.sealed);
+          setTimeout(redraw, reduced() ? 150 : 700);
+        }, 'pill', {'data-k': 'seal'}),
+        node('a', {class: 'pill', href: '#report'}, 'See your report')))
+  ];
+}
+
+const ACTIVITIES = {2: day2, 3: day3, 4: day4, 5: day5, 6: day6, 7: day7};
+
+/* ---------- the report ---------- */
+function renderReport() {
+  const [two, four, five, six, seven] = [2, 4, 5, 6, 7].map(record);
+  const own = {sentence: '', ...store.get('report')};
+  const blank = day => node('p', {class: 'blank-line'}, `Left blank. Day ${day} fills this.`);
+  const list = (items, day, tag = 'ul') => items.length ? node(tag, null, items.map(i => node('li', null, i))) : blank(day);
+  const section = (title, ...body) => [node('h3', null, title), ...body];
+  const top = (side, key) => two.items.filter(i => (i.sort === side || i.sort === 'both') && i[key]).slice(0, 3).map(i => i.text);
+  const lines = text => text.split('\n').map(t => t.replace(/^\s*•\s*/, '').trim()).filter(Boolean);
+  const strip = node('ol', {class: 'months', 'aria-label': 'The weather of your twelve months'});
+  monthStrip(strip);
+
+  $('sheet').replaceChildren(...[
+    node('h2', null, 'Seven days on 2026'),
+    strip,
+    node('label', {class: 'sr', for: 'sentence'}, '2026 in one sentence'),
+    node('input', {id: 'sentence', type: 'text', maxlength: 300, autocomplete: 'off', placeholder: '2026 in one sentence', value: own.sentence, oninput: e => store.set('report', {sentence: e.target.value})}),
+    node('div', {class: 'two'},
+      node('div', null, section('Top gains', list(top('gain', 'topGain'), 2))),
+      node('div', null, section('Top costs', list(top('cost', 'topCost'), 2)))),
+    section('Three patterns', list(four.patterns.filter(p => p.text).map(p => p.verdict ? `${p.verdict}: ${p.text}` : p.text), 4)),
+    section('What I value', five.keep.length ? node('p', null, five.keep.join(' · ')) : blank(5)),
+    section('Commitments for 2027', six.commitments.length ? six.commitments.map(c => {
+      const p = seven.plans[c.option] || {};
+      return node('div', null, node('p', null, node('strong', null, c.option)), node('ul', null, [
+        c.why && `Why: ${c.why}`,
+        c.step && `First step: ${c.step}${c.date ? ` (by ${new Date(c.date + 'T12:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'})})` : ''}`,
+        p.obstacle && `Obstacle: ${p.obstacle}`,
+        (p.iff || p.then) && `If ${p.iff}, then I will ${p.then}`,
+        c.sign && `Working if: ${c.sign}`
+      ].filter(Boolean).map(t => node('li', null, t))));
+    }) : blank(6)),
+    section('Not doing in 2027', list(lines(six.notdoing), 6)),
+    section('Beyond 2027', five.regret ? node('p', null, `At 80, I would regret not ${five.regret.replace(/^at 80,? i would regret not\s*/i, '')}`) : blank(5)),
+    section('Reviews', node('ul', null, node('li', null, '31 January 2027, 15 minutes'), node('li', null, '27 June 2027, 45 minutes')))
+  ].flat(Infinity));
+}
