@@ -50,6 +50,7 @@ symbol .solid{fill:currentColor;stroke-width:1}
 .topbar{position:absolute;inset:0 0 auto;z-index:5;display:flex;align-items:center;gap:12px;max-width:1120px;margin:0 auto;padding:12px 24px}
 .wordmark{margin-right:auto;font:24px/44px "Instrument Serif",Georgia,serif;color:var(--ink);text-decoration:none}
 .topbar .pill{background:var(--veil)}
+.guest-bar{display:flex;align-items:center;gap:8px;padding:0 4px 0 14px;border-radius:999px;background:var(--card);border:1px solid var(--divider);font-size:13px}
 
 .view{position:relative;min-height:100svh;padding-bottom:56px}
 .view.entering>*:not(.cover){animation:rise var(--t-card) var(--ease-in) both;animation-delay:60ms}
@@ -108,6 +109,11 @@ textarea{resize:vertical;min-height:112px}
 .home .sky-note{position:relative;align-self:center;margin:auto 16px 8px;padding:5px 14px;border-radius:999px;background:var(--veil);font-size:13px;font-weight:600}
 .home .ridge{margin-top:0}
 .view.home.entering .months li{animation:sunup var(--t-big) var(--ease-in) both;animation-delay:calc(var(--i) * 35ms)}
+/* the months ride a slow wave, and your place gently calls */
+:root[data-motion="full"] .home .months li>*{animation:bob 5.5s ease-in-out infinite;animation-delay:calc(var(--i) * -.46s)}
+:root[data-motion="full"] .tag{animation:call 3.6s ease-out infinite}
+@keyframes bob{0%,100%{transform:translateY(2px)}50%{transform:translateY(-3px)}}
+@keyframes call{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--here) 80%,transparent)}70%,100%{box-shadow:0 0 0 10px transparent}}
 .week{position:relative;max-width:720px;margin:0 auto;padding:0 24px}
 .where{margin:2px 0 10px;color:var(--muted);font-weight:600;font-size:13px}
 #stops{list-style:none;margin:0;padding:0}

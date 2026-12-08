@@ -69,7 +69,7 @@ function renderLens(host, day) {
   const sample = window.SAMPLE_LENS;
   const head = [node('h2', null, 'Questions to think with')];
   if (!sample) {
-    host.replaceChildren(...head, node('p', {class: 'muted'}, gemini.on ? 'After the activity, one question at a time will appear here. This part is not connected yet.' : 'Gemini is off, so there are no questions. Everything else works.'));
+    host.replaceChildren(...head, node('p', {class: 'muted'}, gemini.on || GUEST ? 'After the activity, one question at a time will appear here. This part is not connected yet.' : 'Gemini is off, so there are no questions. Everything else works.'));
     return;
   }
   const talk = talks[day] || (talks[day] = {said: [], at: 0});

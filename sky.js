@@ -1,6 +1,7 @@
 'use strict';
 // The sky of the hour, drawn on canvas. Day 1 adds the weather of the month in front of you.
-// It is the screen's single background movement and settles after a minute.
+// Clouds travel, birds cross by day, and at night there are fireflies and shooting stars.
+// With reduced motion on, it is one still picture.
 
 // [top, middle, horizon]
 const TIME_SKY = {
@@ -13,9 +14,8 @@ const skyPhase = (hour = new Date().getHours()) => hour >= 6 && hour < 17 ? 'day
 function createSky(canvas) {
   const ctx = canvas.getContext('2d');
   const base = document.createElement('canvas'), previous = document.createElement('canvas');
-  const LIFE = 60000;
   let mood = 0, phase = 'day', width = 0, height = 0, ratio = 1, still = false;
-  let frame = 0, clock = 0, last = 0, fadeFrom = 0, fadeFor = 0, clouds = [], stars = [];
+  let frame = 0, clock = 0, born = 0, asleep = true, last = 0, fadeFrom = 0, fadeFor = 0, clouds = [], stars = [], motes = [];
 
   function sprite(r, g, b) {                 // one soft cloud, drawn once and reused
     const c = document.createElement('canvas'); c.width = 320; c.height = 180;
@@ -53,7 +53,8 @@ function createSky(canvas) {
     const spot = (top, span) => ({x: rand() * width, y: height * (top + rand() * span), s: .6 + rand() * .7, v: .5 + rand(), o: rand() * 6.3});
     const many = (count, make) => Array.from({length: count}, (_, k) => make(k));
     stars = phase === 'night' ? many(Math.round(width / 7), () => spot(.02, .78)) : [];
-    const drift = Math.max(3, Math.round(width / 260));
+    const drift = Math.max(4, Math.round(width / 190));
+    motes = many(phase === 'night' ? 22 : 16, () => spot(phase === 'night' ? .5 : .2, phase === 'night' ? .42 : .7));
     const spread = (count, top, span) => many(count, k => ({...spot(top, span), x: width * (k + .2 + rand() * .6) / count}));
     if (mood === 1) clouds = spread(Math.ceil(width / 150), .04, .34);
     else if (mood === 2) clouds = spread(Math.ceil(width / 130), .08, .6);
@@ -74,53 +75,114 @@ function createSky(canvas) {
     ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
   }
 
+  // a flock crosses every few seconds, turning round each time
+  function birds(t) {
+    const every = 22, n = Math.floor((t + 2) / every), p = ((t + 2) % every) / 14;
+    if (p > 1) return;
+    const back = n % 2 === 1, head = -80 + p * (width + 200), y = height * (.16 + .2 * ((n * .37) % 1));
+    ctx.strokeStyle = phase === 'sunset' ? 'rgba(72,40,70,.75)' : 'rgba(40,66,92,.7)';
+    ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {
+      const along = head - i * 22 - (i % 2) * 8, x = back ? width - along : along;
+      const by = y + (i % 2 ? 1 : -1) * i * 6 + Math.sin(t * 1.1 + i) * 2;
+      const size = 9 - i * .6, flap = Math.sin(t * 5.5 + i * 1.3) * size * .6;
+      ctx.beginPath(); ctx.moveTo(x - size, by - flap); ctx.quadraticCurveTo(x - size * .4, by - 3, x, by);
+      ctx.quadraticCurveTo(x + size * .4, by - 3, x + size, by - flap); ctx.stroke();
+    }
+  }
+
+  function shootingStar(t) {
+    const every = 14, n = Math.floor((t + 4) / every), p = ((t + 4) % every) / 1.1;
+    if (p > 1) return;
+    const x = width * (.25 + .7 * ((n * .61) % 1)) - p * 240, y = height * (.06 + .24 * ((n * .43) % 1)) + p * 100;
+    const tail = ctx.createLinearGradient(x, y, x + 90, y - 38);
+    tail.addColorStop(0, `rgba(255,255,255,${Math.sin(p * Math.PI)})`); tail.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.strokeStyle = tail; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 90, y - 38); ctx.stroke();
+  }
+
+  // seeds drifting up by day, fireflies wandering low at night
+  function air(t) {
+    const night = phase === 'night';
+    for (const m of motes) {
+      const x = (m.x + t * (night ? 0 : 4 * m.v) + Math.sin(t * .35 * m.v + m.o) * (night ? 34 : 18)) % width;
+      const y = night ? m.y + Math.cos(t * .45 * m.v + m.o) * 14 : (m.y - t * 3 * m.v % height + height) % height;
+      const glow = (1 + Math.sin(t * 1.2 * m.v + m.o)) / 2;
+      if (night) {
+        ctx.fillStyle = `rgba(255,226,130,${.08 + .18 * glow})`; ctx.beginPath(); ctx.arc(x, y, 7, 0, 7); ctx.fill();
+        ctx.fillStyle = `rgba(255,240,170,${.35 + .65 * glow})`; ctx.beginPath(); ctx.arc(x, y, 2, 0, 7); ctx.fill();
+      } else {
+        ctx.fillStyle = `rgba(255,255,255,${.3 + .45 * glow})`; ctx.beginPath(); ctx.arc(x, y, m.s * 1.8, 0, 7); ctx.fill();
+      }
+    }
+  }
+
+  function rays(x, y, r, colour, t) {
+    ctx.save(); ctx.translate(x, y); ctx.rotate(t * .05); ctx.fillStyle = colour;
+    for (let i = 0; i < 12; i++) {
+      const long = r * (2.1 + .5 * Math.sin(t * .6 + i * 2));
+      ctx.rotate(Math.PI / 6); ctx.beginPath(); ctx.moveTo(r * 1.2, -r * .13); ctx.lineTo(long, 0); ctx.lineTo(r * 1.2, r * .13); ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function draw() {
-    const t = clock / 1000;
+    const t = clock / 1000, night = phase === 'night';
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(base, 0, 0);
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     for (const s of stars) {
-      ctx.fillStyle = `rgba(255,255,255,${.25 + .6 * (1 + Math.sin(t * .8 * s.v + s.o)) / 2})`;
+      ctx.fillStyle = `rgba(255,255,255,${.15 + .8 * (1 + Math.sin(t * 1.1 * s.v + s.o)) / 2})`;
       ctx.beginPath(); ctx.arc(s.x, s.y, s.s * 1.1, 0, 7); ctx.fill();
     }
-    // sun or moon sits to the right of the words
-    const x = Math.min(width - 60, width / 2 + 360), y = height * .26, big = mood === 5 ? 1.25 : 1;
-    ctx.globalAlpha = mood === 1 ? .25 : mood === 2 ? .55 : 1;
-    if (phase === 'day') sun(x, y, 28 * big, '#ffd84d', '255,226,120', .75);
-    if (phase === 'sunset') sun(x, height * .6, 36 * big, '#ff8a3d', '255,150,70', .75);
-    if (phase === 'night') {
-      const glow = ctx.createRadialGradient(x, y, 8, x, y, 80 * big);
-      glow.addColorStop(0, 'rgba(250,240,200,.3)'); glow.addColorStop(1, 'rgba(250,240,200,0)');
-      ctx.fillStyle = glow; ctx.fillRect(x - 100, y - 100, 200, 200);
+    if (night && !still && mood !== 1) shootingStar(t);
+
+    // sun or moon sits to the right of the words, and climbs into place as the screen opens
+    const rise = still ? 1 : 1 - Math.pow(1 - Math.min(1, (clock - born) / 1400), 3);
+    const x = Math.min(width - 60, width / 2 + 360), big = mood === 5 ? 1.25 : 1;
+    const y = height * (phase === 'sunset' ? .6 : .26) + (1 - rise) * 90 + Math.sin(t * .35) * 2;
+    const breath = 1 + Math.sin(t * .7) * .03;
+    const veil = mood === 1 ? .25 : mood === 2 ? .55 : 1;
+    ctx.globalAlpha = veil * rise;
+    if (phase === 'day') { rays(x, y, 28 * big, 'rgba(255,214,80,.4)', t); sun(x, y, 28 * big * breath, '#ffd84d', '255,226,120', .75); }
+    if (phase === 'sunset') { rays(x, y, 36 * big, 'rgba(255,160,80,.3)', t); sun(x, y, 36 * big * breath, '#ff8a3d', '255,150,70', .75); }
+    if (night) {
+      const reach = 80 * big * (1 + Math.sin(t * .5) * .1);
+      const glow = ctx.createRadialGradient(x, y, 8, x, y, reach);
+      glow.addColorStop(0, 'rgba(250,240,200,.34)'); glow.addColorStop(1, 'rgba(250,240,200,0)');
+      ctx.fillStyle = glow; ctx.fillRect(x - reach, y - reach, reach * 2, reach * 2);
       ctx.drawImage(crescent, x - 26 * big, y - 26 * big, 52 * big, 52 * big);
     }
     ctx.globalAlpha = 1;
-    const night = phase === 'night', soft = phase === 'sunset' ? peach : white;
+
+    // clouds travel across and come round again; the bigger, nearer ones are quicker
+    const soft = phase === 'sunset' ? peach : white;
     for (const c of clouds) {
-      const sway = c.x + Math.sin(t * .09 * c.v + c.o) * 24;
-      if (mood === 1) cloud(slate, sway, c.y, 280 * c.s, night ? .5 : .55);
-      else if (mood === 2) cloud(soft, sway, c.y, 240 * c.s, night ? .18 : .6);
-      else if (mood === 3) {                 // thin, flat mist
-        const w = width * .4 * c.s;
-        ctx.globalAlpha = night ? .14 : .42; ctx.drawImage(white, sway - w / 2, c.y, w, w * .07); ctx.globalAlpha = 1;
-      } else cloud(soft, sway, c.y, 160 * c.s, night ? .1 : .65);
+      const w = mood === 3 ? width * .4 * c.s : (mood === 1 ? 280 : mood === 2 ? 240 : 170) * c.s;
+      const speed = (6 + 13 * (c.s - .6)) * (mood === 1 ? 1.5 : mood === 3 ? .7 : 1);
+      const cx = (c.x + w / 2 + t * speed) % (width + w) - w / 2;
+      const cy = c.y + Math.sin(t * .22 * c.v + c.o) * 3;
+      if (mood === 1) cloud(slate, cx, cy, w, night ? .5 : .55);
+      else if (mood === 2) cloud(soft, cx, cy, w, night ? .2 : .6);
+      else if (mood === 3) { ctx.globalAlpha = night ? .16 : .42; ctx.drawImage(white, cx - w / 2, cy, w, w * .07); ctx.globalAlpha = 1; }
+      else cloud(soft, cx, cy, w, night ? .18 : .75);
     }
+    if (!still && mood !== 1) { air(t); if (!night) birds(t); }
   }
 
   function loop(now) {
     frame = 0;
-    if (!canvas.getClientRects().length) return;
+    if (!canvas.getClientRects().length) { asleep = true; return; }
     const step = Math.min(now - last, 100);
     if (step < 30) { frame = requestAnimationFrame(loop); return; }
     last = now;
     const fading = fadeFor && now - fadeFrom < fadeFor;
-    if (!still && clock < LIFE) clock += step;
+    if (!still) clock += step;
     draw();
     if (fading) {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = 1 - (now - fadeFrom) / fadeFor; ctx.drawImage(previous, 0, 0); ctx.globalAlpha = 1;
     }
-    if (fading || (!still && clock < LIFE)) frame = requestAnimationFrame(loop);
+    if (fading || !still) frame = requestAnimationFrame(loop);
     else if (fadeFor) { fadeFor = 0; draw(); }
   }
   function start() { if (!frame) { last = performance.now() - 40; frame = requestAnimationFrame(loop); } }
@@ -145,8 +207,9 @@ function createSky(canvas) {
         previous.getContext('2d').drawImage(canvas, 0, 0);
         fadeFrom = performance.now(); fadeFor = state.still ? 150 : 400;
       }
+      if (asleep || state.phase !== phase) born = clock;   // coming into view: the sun climbs again
+      asleep = false;
       mood = state.mood || 0; phase = state.phase; still = state.still;
-      clock = still ? 4000 : 0;          // a fresh minute of movement
       if (!resize() && changed && base.width) { paintBase(); seed(); }
       if (base.width) { if (!fadeFor) draw(); start(); }
     }

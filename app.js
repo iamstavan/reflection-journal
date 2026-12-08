@@ -27,18 +27,18 @@ const root = document.documentElement;
 
 /* ---------- state ---------- */
 const KEY_PREFS = 'journal:prefs', KEY_ENERGY = 'journal:energy', KEY_PLACE = 'journal:place';
-function readJson(key) { try { return JSON.parse(localStorage.getItem(key)); } catch { return null; } }
-function writeJson(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; } }
+function readJson(key) { try { return JSON.parse(vault.getItem(key)); } catch { return null; } }
+function writeJson(key, value) { try { vault.setItem(key, JSON.stringify(value)); return true; } catch { return false; } }
 
 let askConflict = () => {};
 const store = createStore({
-  storage: localStorage,
+  storage: vault,
   onStatus: status => renderSaved(status),
   onChange: () => refresh(),
   onConflict: (id, mine, theirs) => askConflict(id, theirs)
 });
-const lenses = createLenses({storage: localStorage});
-const gemini = createGemini({storage: localStorage});
+const lenses = createLenses({storage: vault});
+const gemini = createGemini({storage: vault});
 
 const monthId = i => '2026-' + String(i + 1).padStart(2, '0');
 // energy belongs to the day you are on, and stays on this device
@@ -79,6 +79,7 @@ function renderSaved(status) {
   $('saved').textContent = text ?? status.detail;
   $('savedFix').hidden = !['local', 'auth'].includes(status.state);
   $('savedFix').textContent = status.state === 'auth' ? 'Fix in setup' : 'Set up saving';
+  if (GUEST) { $('saved').textContent = 'Guest demo. Nothing is saved.'; $('savedFix').hidden = true; }
 }
 
 // something changed underneath: another device, another tab, or forgotten keys
@@ -486,9 +487,29 @@ function bindSettings() {
   $('sound').onchange = e => setSound(e.target.checked);
 }
 
+/* ---------- guest demo ---------- */
+function bindGuest() {
+  $('tryGuest').onclick = $('startGuest').onclick = startGuest;
+  if (!GUEST) return;
+  ['startGuest', 'aiSettings'].forEach(id => { $(id).hidden = true; });
+  document.querySelector('.connections').hidden = true;
+  $('guestBar').hidden = false;
+  $('guestRestart').onclick = startGuest;
+  // two presses, because leaving puts your own journal on screen
+  const exit = $('guestExit');
+  let timer;
+  exit.onclick = () => {
+    if (exit.dataset.sure) return endGuest();
+    exit.dataset.sure = '1'; exit.textContent = 'Open my journal?';
+    timer = setTimeout(() => { delete exit.dataset.sure; exit.textContent = 'Leave demo'; }, 4000);
+  };
+}
+
 /* ---------- routing ---------- */
 let setup, currentDay = 1;
 function route(moveFocus) {
+  // a guest never reaches the screens that ask for keys
+  if (GUEST && /^#(welcome|setup\/)/.test(location.hash)) history.replaceState(null, '', '#home');
   const hash = location.hash.slice(1);
   const step = hash === 'welcome' ? 'welcome' : hash.startsWith('setup/') && SETUP_STEPS.includes(hash.slice(6)) ? hash.slice(6) : null;
   const later = /^day[2-7]$/.test(hash) ? Number(hash.slice(3)) : 0;
@@ -513,7 +534,7 @@ function route(moveFocus) {
 }
 
 root.dataset.sky = timeOfDay();
-buildStops(); buildDay1(); bindArrival(); bindEntry(); bindSettings();
+buildStops(); buildDay1(); bindArrival(); bindEntry(); bindSettings(); bindGuest();
 $('dcOpen').addEventListener('click', e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); walkIn(); });
 $('print').onclick = () => print();
 askConflict = bindConflicts({store});
@@ -521,7 +542,7 @@ setup = bindSetup({store, lenses, gemini});
 applyMotion();
 renderSaved(store.status);
 // first time on this device: the walkthrough
-if (!location.hash && !store.connected && !store.ids().length) history.replaceState(null, '', '#welcome');
+if (!GUEST && !location.hash && !store.connected && !store.ids().length) history.replaceState(null, '', '#welcome');
 route(false);
 store.sync();
 addEventListener('hashchange', () => { store.flush(); arrived = false; route(true); });

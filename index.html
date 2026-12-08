@@ -13,6 +13,7 @@
 <script src="world.js" defer></script>
 <script src="ambience.js" defer></script>
 <script src="store.js" defer></script>
+<script src="guest.js" defer></script>
 <script src="lenses.js" defer></script>
 <script src="gemini.js" defer></script>
 <script src="setup.js" defer></script>
@@ -32,6 +33,11 @@
 
 <div class="topbar">
   <a href="#home" class="wordmark">Seven days</a>
+  <div class="guest-bar" id="guestBar" hidden>
+    <strong>Guest demo</strong>
+    <button type="button" id="guestRestart" class="pill small">Start over</button>
+    <button type="button" id="guestExit" class="pill small">Leave demo</button>
+  </div>
   <button type="button" id="openSettings" class="pill quiet small">Settings</button>
 </div>
 
@@ -190,7 +196,7 @@
     <div data-step="welcome">
       <h2>Before you begin</h2>
       <p>You will make two keys on GitHub: one to save your journal and one to read your lenses. A Gemini key is optional. Keys stay in this browser.</p>
-      <div class="row end"><a class="pill primary" href="#setup/saving">Begin</a></div>
+      <div class="row between"><button type="button" class="pill" id="tryGuest">Try as guest</button><a class="pill primary" href="#setup/saving">Begin</a></div>
     </div>
 
     <form id="savingForm" data-step="saving" novalidate hidden>
@@ -282,9 +288,11 @@
   <h2 id="settingsTitle">Settings</h2>
   <label class="switch"><span>Reduce motion<small id="motionNote">Movement becomes a short fade.</small></span><input type="checkbox" id="reduce" role="switch"></label>
   <label class="switch"><span>Soft sounds<small>The weather of the month you are on. Off to begin with.</small></span><input type="checkbox" id="sound" role="switch"></label>
+  <div id="aiSettings">
   <label class="switch"><span>Gemini help<small id="aiState"></small></span><input type="checkbox" id="ai" role="switch"></label>
   <label for="model">Gemini model</label>
   <input id="model" type="text" autocomplete="off" spellcheck="false">
+  </div>
   <div class="connections">
     <p><strong>Saving</strong><br><span id="savingState"></span></p>
     <p><strong>Lenses</strong><br><span id="lensState"></span></p>
@@ -301,7 +309,7 @@
     </div>
     <p id="forgetDone" role="status"></p>
   </div>
-  <div class="row end"><button type="button" class="pill" id="closeSettings">Close</button></div>
+  <div class="row between"><button type="button" class="pill quiet" id="startGuest">Start guest demo</button><button type="button" class="pill" id="closeSettings">Close</button></div>
 </dialog>
 
 <dialog id="conflict" aria-labelledby="conflictTitle">
