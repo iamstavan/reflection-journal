@@ -111,7 +111,7 @@ function bindConnections({store, lenses, gemini, refresh, close}) {
     $('lensState').textContent = lenses.names.length ? `${lenses.names.length} lenses ready.` : 'Not loaded.';
     $('ai').checked = gemini.on;
     $('ai').disabled = !gemini.hasKey;
-    $('aiState').textContent = gemini.hasKey ? 'Suggests month titles. Sends only that month’s notes.' : 'Add a Gemini key in setup to use it.';
+    $('aiState').textContent = gemini.hasKey ? 'Suggests month titles. Sends only that month’s notes and weather.' : 'Add a Gemini key in setup to use it.';
     $('model').value = gemini.model;
     ask.hidden = true;
     $('forget').hidden = !(store.connected || lenses.names.length || gemini.hasKey);

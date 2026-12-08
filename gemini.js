@@ -44,9 +44,16 @@ function createGemini({storage, fetchFn = (...a) => fetch(...a)}) {
       if (/^[\w.-]+$/.test(name)) write({...read(), model: name});
     },
 
-    async title(notes) {
+    async title(notes, weather) {
       const answer = await call(read().key, this.model, ':generateContent', {
-        systemInstruction: {parts: [{text: 'Suggest a title of at most six words for one month of a private journal. Use only what the notes say, in plain words. No praise, no advice. Reply with the title alone.'}]},
+        systemInstruction: {parts: [{text: [
+          'You title one month of a private journal, like a chapter in a good memoir.',
+          'Pick the most particular detail or tension in the notes and make a fresh, vivid title of two to six words: an image, a contrast or gentle wordplay, not a summary or a list.',
+          'Invent no people, places or events. No praise, no advice, no diagnosis, no exclamation marks.',
+          'Avoid stock phrases such as “new beginnings”, “journey” or “balance”.',
+          weather ? `The writer called this month’s weather “${weather}”. Let that set the tone without naming it.` : '',
+          'Reply with the title alone.'
+        ].filter(Boolean).join(' ')}]},
         contents: [{role: 'user', parts: [{text: notes}]}]
       });
       const text = (((answer.candidates || [])[0] || {}).content || {parts: []}).parts.map(p => p.text || '').join('');

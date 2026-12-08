@@ -433,7 +433,7 @@ function bindEntry() {
     $('suggest').disabled = true; $('useTitle').hidden = true;
     $('titleNote').textContent = 'Asking Gemini, with this month’s notes only…';
     try {
-      const idea = await gemini.title(notes.join('\n'));
+      const idea = await gemini.title(notes.join('\n'), (MOODS[data.months[i].mood - 1] || '').toLowerCase());
       if (i === data.current) {
         $('useTitle').textContent = `Use “${idea}”`;
         $('useTitle').dataset.idea = idea;
