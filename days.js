@@ -62,6 +62,13 @@ function bullets(id, label, value, oninput, rows = 4) {
 
 /* ---------- questions: at the end of each day, four, one at a time ---------- */
 // Each day's questions and answers are kept in one file, "talk", so later days and the report can use them.
+// a waiting screen: moving dots and the seconds so far, so a slow answer does not look like a freeze
+function loader(text) {
+  const secs = node('span', {class: 'secs'}, '0s'), line = node('p', {class: 'muted'}, text, ' ', secs);
+  const box = node('div', {class: 'loading', role: 'status', 'aria-live': 'polite'}, node('span', {class: 'dots', 'aria-hidden': 'true'}, node('i'), node('i'), node('i')), line);
+  const start = Date.now(), timer = setInterval(() => { if (!box.isConnected) return clearInterval(timer); secs.textContent = Math.round((Date.now() - start) / 1000) + 's'; }, 1000);
+  return box;
+}
 const replies = {}, busy = {}, trouble = {}, notes = {};
 const talkFor = day => ({said: [], current: null, dropped: [], over: false, begun: false, ...(store.get('talk') || {})[day]});
 const saveTalk = (day, talk) => store.set('talk', {...(store.get('talk') || {}), [day]: talk});
@@ -93,11 +100,15 @@ async function askNext(day) {
   busy[day] = 'Reading what you wrote…'; trouble[day] = notes[day] = ''; showLens(day);
   const talk = talkFor(day);
   try {
-    const turn = await nextTurn({gemini, skills: await lenses.texts(), context: contextFor(day), said: talk.said, dropped: talk.dropped});
+    busy[day] = 'Reading your lenses…'; showLens(day);
+    const skills = await lenses.texts();
+    busy[day] = 'Asking Gemini… this can take half a minute.'; showLens(day);
+    gemini.notify = text => { busy[day] = text; showLens(day); };
+    const turn = await nextTurn({gemini, skills, context: contextFor(day), said: talk.said, dropped: talk.dropped});
     if (turn.kind === 'done') talk.over = true; else talk.current = turn;
     saveTalk(day, talk);
   } catch (error) { trouble[day] = error.message; }
-  busy[day] = ''; showLens(day);
+  gemini.notify = null; busy[day] = ''; showLens(day);
   if (talkFor(day).over) finishTalk(day);
   const host = lensHost(day), next = host && host.querySelector('textarea');
   if (next && document.activeElement === document.body) next.focus({preventScroll: true});
@@ -130,12 +141,13 @@ async function draftSummary(day) {
   const untouched = () => { const area = $('summary'); return dayNumber === day && area && !area.value.trim() ? area : null; };
   if (!untouched()) return;
   busy[day] = 'Drafting your five lines…'; trouble[day] = notes[day] = ''; paintBusy(day);
+  gemini.notify = text => { busy[day] = text; paintBusy(day); };
   try {
     const lines = await draftLines({gemini, context: contextFor(day), said: talkFor(day).said});
     const area = untouched();                       // you may have started typing while it worked
     if (area) { area.value = lines; dayRec.summary = lines; commit(); notes[day] = 'Drafted by Gemini. Change anything before you finish the day.'; }
   } catch (error) { trouble[day] = error.message; }
-  busy[day] = ''; paintBusy(day);
+  gemini.notify = null; busy[day] = ''; paintBusy(day);
 }
 // the drafting status sits above the five lines
 function paintBusy(day) {
@@ -151,7 +163,7 @@ function renderLens(host, day) {
     node('p', {class: 'muted'}, 'Four questions, one at a time. Each builds on what you wrote and answered, today and on the days before.'),
     talk.said.map(s => [node('p', {class: 'bubble'}, s.q), s.a ? node('p', {class: 'bubble mine'}, s.a) : node('p', {class: 'muted caption'}, 'Set aside. This lens will not come back.')])];
 
-  if (busy[day]) parts.push(node('p', {class: 'muted', role: 'status'}, busy[day]));
+  if (busy[day]) parts.push(loader(busy[day]));
   else if (trouble[day]) parts.push(node('p', {class: 'msg problem', role: 'status'}, trouble[day]),
     node('div', {class: 'row'}, button('Try again', () => { trouble[day] = ''; askNext(day); }), button('Skip the questions', () => skipTalk(day), 'pill small quiet')));
   else if (turn) parts.push(
@@ -521,15 +533,16 @@ function reportText(own, keep) {
 function reportDraftTools(box, own, keep) {
   const note = node('p', {class: 'muted caption', role: 'status'});
   const ask = button(own.text ? 'Draft again with Gemini' : 'Draft my report with Gemini', async () => {
-    ask.disabled = true; note.className = 'muted caption'; note.textContent = 'Reading all seven days and your answers…';
-    preview.replaceChildren();
+    ask.disabled = true; note.className = 'muted caption'; note.textContent = '';
+    preview.replaceChildren(loader('Reading all seven days and your answers…'));
+    gemini.notify = text => preview.replaceChildren(loader(text));
     try {
       const draft = await draftReport({gemini, get: id => store.get(id)});
       note.textContent = own.text || own.sentence ? 'Here is a draft. Keeping it replaces your sentence and text above.' : 'Here is a draft. Nothing is saved until you keep it.';
       preview.replaceChildren(node('p', null, node('strong', null, draft.sentence)), ...draft.text.split('\n\n').map(t => node('p', null, t)),
         node('div', {class: 'row'}, button('Keep this draft', () => { keep(draft); renderReport(); }, 'pill primary small'), button('Discard', () => { preview.replaceChildren(); note.textContent = ''; }, 'pill small quiet')));
-    } catch (error) { note.className = 'msg problem'; note.textContent = error.message; }
-    ask.disabled = false;
+    } catch (error) { preview.replaceChildren(); note.className = 'msg problem'; note.textContent = error.message; }
+    gemini.notify = null; ask.disabled = false;
   }, 'pill small');
   const preview = node('div', {class: 'draft-preview'});
   box.replaceChildren(ask, note, preview);

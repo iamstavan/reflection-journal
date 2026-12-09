@@ -113,13 +113,14 @@ function bindConnections({store, lenses, gemini, refresh, close}) {
     $('ai').checked = gemini.on;
     $('ai').disabled = !gemini.hasKey;
     $('aiState').textContent = gemini.hasKey ? 'Month titles use that month’s notes and weather. Lens questions and drafts use today’s page, your replies and earlier days.' : 'Add a Gemini key in setup to use it.';
-    $('model').value = gemini.model;
+    $('model').value = gemini.model; $('backup').value = gemini.backup;
     ask.hidden = true;
     $('forget').hidden = !(store.connected || lenses.names.length || gemini.hasKey);
     $('forgetDone').textContent = '';
   }
   $('ai').onchange = e => { gemini.setOn(e.target.checked); refresh(); };
   $('model').onchange = e => { gemini.setModel(e.target.value); e.target.value = gemini.model; };
+  $('backup').onchange = e => { gemini.setBackup(e.target.value); e.target.value = gemini.backup; };
   $('goSetup').onclick = () => { close(); location.hash = '#setup/saving'; };
   $('forget').onclick = () => {
     const n = store.unsaved().length;

@@ -20,14 +20,13 @@ function createLenses({storage, fetchFn = (...a) => fetch(...a)}) {
     if (!tree.ok) throw new Problem('auth', `This token cannot read ${LENS_REPO}. Edit it, select that repository and set Contents to “Read-only”.`);
     const files = (await tree.json()).tree.filter(f => f.type === 'blob' && /(^|\/)SKILL\.md$/.test(f.path));
     if (!files.length) throw new Problem('problem', `No SKILL.md files were found in ${LENS_REPO}.`);
-    const skills = [];
-    for (const file of files) {
+    const skills = await Promise.all(files.map(async file => {
       const blob = await ask(`${base}/blobs/${file.sha}`);
       if (!blob.ok) throw new Problem('problem', `${file.path} could not be read.`);
       const text = unpack((await blob.json()).content);
       const named = text.match(/^name:\s*["']?([^"'\r\n]+)/m);
-      skills.push({name: (named ? named[1] : file.path.split('/').slice(-2)[0]).trim(), text});
-    }
+      return {name: (named ? named[1] : file.path.split('/').slice(-2)[0]).trim(), text};
+    }));
     return skills.sort((a, b) => a.name.localeCompare(b.name));
   }
 

@@ -5,30 +5,56 @@
 const KEY_GEMINI = 'journal:gemini';
 const DEFAULT_MODEL = 'gemini-3.8-flash';
 
+const tag = (error, kind) => { error.kind = kind; return error; };
+const pause = ms => new Promise(r => setTimeout(r, ms));
+
 function createGemini({storage, fetchFn = (...a) => fetch(...a)}) {
   const read = () => { try { return JSON.parse(storage.getItem(KEY_GEMINI)) || {}; } catch { return {}; } };
   const write = value => storage.setItem(KEY_GEMINI, JSON.stringify(value));
 
   async function call(key, model, action, body) {
     let res;
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 75000);
     try {
       res = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}${action}`, {
         method: body ? 'POST' : 'GET',
+        signal: stop.signal,
         referrerPolicy: 'origin',              // lets you restrict the key to this website's address
         headers: {'x-goog-api-key': key, ...(body ? {'Content-Type': 'application/json'} : {})},
         ...(body ? {body: JSON.stringify(body)} : {})
       });
-    } catch { throw new Error('Could not reach Gemini. Check your connection.'); }
+    } catch { throw tag(new Error(stop.signal.aborted ? 'Gemini took too long to answer. Try again.' : 'Could not reach Gemini. Check your connection.'), 'busy'); }
+    finally { clearTimeout(timer); }
     if (res.ok) return res.json();
-    if (res.status === 404) throw new Error(`Gemini has no model called “${model}”. Check the model name.`);
-    if (res.status === 429) throw new Error('Gemini’s limit is reached. Check your credits and spend cap in AI Studio.');
-    if (res.status >= 500) throw new Error('Gemini is busy. Try again in a moment.');
+    if (res.status === 404) throw tag(new Error(`Gemini has no model called “${model}”. Check the model name.`), 'missing');
+    if (res.status === 429) throw tag(new Error('Gemini’s limit is reached. Check your credits and spend cap in AI Studio.'), 'busy');
+    if (res.status >= 500) throw tag(new Error('Gemini is busy. Try again in a moment.'), 'busy');
     const why = ((await res.json().catch(() => ({}))).error || {}).message || '';
     if (res.status === 400 && body && why && !/api key/i.test(why)) throw new Error(`Gemini refused the request: ${why.slice(0, 200)}`);
     throw new Error('Gemini did not accept this key. Check that all of it was copied and that its restrictions allow this website.');
   }
 
+  // a busy or missing model is not the end: the backup model answers, then the first one is tried again
+  let tell = () => {};
+  async function ask(action, body) {
+    const first = read().model || DEFAULT_MODEL, second = read().backup || DEFAULT_MODEL;
+    const order = second !== first ? [first, second, first] : [first, first];
+    let last;
+    for (let i = 0; i < order.length; i++) {
+      try { return await call(read().key, order[i], action, body); }
+      catch (error) {
+        last = error;
+        if (error.kind !== 'busy' && error.kind !== 'missing') throw error;
+        if (i < order.length - 1) { tell(order[i + 1] !== order[i] ? `Gemini is busy. Trying ${order[i + 1]}…` : 'Gemini is busy. Trying again…'); await pause(1500); }
+      }
+    }
+    throw last;
+  }
+
   return {
+    set notify(fn) { tell = fn || (() => {}); },
+    get backup() { return read().backup || DEFAULT_MODEL; },
+    setBackup(model) { const name = String(model || '').trim() || DEFAULT_MODEL; if (/^[\w.-]+$/.test(name)) write({...read(), backup: name}); },
     get hasKey() { return !!read().key; },
     get on() { const s = read(); return !!s.key && s.on !== false; },
     get model() { return read().model || DEFAULT_MODEL; },
@@ -47,7 +73,7 @@ function createGemini({storage, fetchFn = (...a) => fetch(...a)}) {
     },
 
     async title(notes, weather) {
-      const answer = await call(read().key, this.model, ':generateContent', {
+      const answer = await ask(':generateContent', {
         systemInstruction: {parts: [{text: [
           'You title one month of a private journal, like a chapter in a good memoir.',
           'Pick the most particular detail or tension in the notes and make a fresh, vivid title of two to six words: an image, a contrast or gentle wordplay, not a summary or a list.',
@@ -66,7 +92,7 @@ function createGemini({storage, fetchFn = (...a) => fetch(...a)}) {
 
     // an answer in a fixed shape, for the lens questions and the draft
     async json(system, text, schema) {
-      const answer = await call(read().key, this.model, ':generateContent', {
+      const answer = await ask(':generateContent', {
         systemInstruction: {parts: [{text: system}]},
         contents: [{role: 'user', parts: [{text}]}],
         generationConfig: {responseMimeType: 'application/json', responseSchema: schema}

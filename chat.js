@@ -88,18 +88,23 @@ async function nextTurn({gemini, skills, context, said, dropped}) {
   ].filter(Boolean).join('\n');
   const text = context + (said.length ? `\n\nTHE CONVERSATION SO FAR\n${talkText(said)}` : '');
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    const out = await gemini.json(system, text, TURN_SCHEMA);
+  let why = '';
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const out = await gemini.json(system, text + (why ? `\n\nYOUR LAST ANSWER WAS REJECTED: ${why} Answer again and keep to every rule.` : ''), TURN_SCHEMA);
     if (out.kind === 'done' && listening) return {kind: 'done'};
     if (out.kind === 'listen' && String(out.reply || '').trim()) return {kind: 'listen', reply: String(out.reply).trim().slice(0, 400)};
     // the rules are checked here too, not only asked for
     const skill = skills.find(s => s.name === out.skill), question = String(out.question || '').trim(), lens = String(out.lens || '').trim();
-    if (out.kind === 'question' && !listening && skill && bare(lens) && bare(skill.text).includes(bare(lens)) &&
-      !dropped.some(d => bare(d) === bare(lens)) && question.length <= 320 && (question.match(/\?/g) || []).length === 1) {
-      return {kind: 'question', skill: skill.name, lens, question};
-    }
+    if (out.kind !== 'question') why = 'Use kind "question" (or "listen" only for a hard day).';
+    else if (listening) why = 'You are listening now, so use "listen".';
+    else if (!skill) why = `"skill" must be one of: ${skills.map(s => s.name).join(', ')}.`;
+    else if (!bare(lens) || !bare(skill.text).includes(bare(lens))) why = '"lens" must be a lens name exactly as that skill file writes it.';
+    else if (dropped.some(d => bare(d) === bare(lens))) why = 'That lens was set aside. Pick another.';
+    else if (question.length > 320) why = 'The question was too long. Keep it under 320 characters.';
+    else if ((question.match(/\?/g) || []).length !== 1) why = 'Ask exactly one question, with one question mark.';
+    else return {kind: 'question', skill: skill.name, lens, question};
   }
-  throw new Error('Gemini did not keep to the lens rules, so no question is shown.');
+  throw new Error('Gemini did not keep to the lens rules after four tries. Try again.');
 }
 
 const DRAFT_SCHEMA = {type: 'OBJECT', required: ['lines'], properties: {lines: {type: 'ARRAY', items: {type: 'STRING'}}}};
