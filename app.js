@@ -77,6 +77,8 @@ function renderSaved(status) {
     offline: `${status.detail} Your text is kept here.`
   }[status.state];
   $('saved').textContent = text ?? status.detail;
+  // a saving token GitHub has stopped accepting: back to setup, if the site has only just opened
+  if (status.state === 'auth' && opening && !GUEST && !/^#(welcome|setup\/)/.test(location.hash)) location.hash = '#setup/saving';
   $('savedFix').hidden = !['local', 'auth'].includes(status.state);
   $('savedFix').textContent = status.state === 'auth' ? 'Fix in setup' : 'Set up saving';
   if (GUEST) { $('saved').textContent = 'Guest demo. Nothing is saved.'; $('savedFix').hidden = true; }
@@ -548,7 +550,7 @@ if (!GUEST && navigator.storage && navigator.storage.persist) navigator.storage.
 if (/^#(welcome|setup\/)/.test(location.hash)) history.replaceState(null, '', location.pathname);
 route(false);
 store.sync();
-offerUnlock();
+openSite();
 addEventListener('hashchange', () => { store.flush(); arrived = false; route(true); });
 addEventListener('pagehide', () => store.flush());
 addEventListener('online', () => store.sync());

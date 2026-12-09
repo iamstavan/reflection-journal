@@ -47,35 +47,57 @@ function bindKeybox() {
   };
 }
 
-// each visit: if the site has a keys file, ask for the passphrase once
-async function offerUnlock() {
-  if (GUEST || sessionStorage.getItem(KEY_UNLOCKED)) return;
-  let box;
+let opening = true;                       // the first seconds after the site opens
+setTimeout(() => { opening = false; }, 20000);
+
+async function fetchBox() {
   try {
     const r = await fetch('keys.json', {cache: 'no-store'});
-    if (!r.ok) return;
-    box = await r.json();
-  } catch { return; }
-  if (!box || box.v !== 1) return;
-  const dialog = $('unlock'), pass = $('unlockPass'), err = $('unlockErr'), go = $('unlockGo');
-  const done = () => { sessionStorage.setItem(KEY_UNLOCKED, '1'); dialog.close(); };
-  $('unlockLater').onclick = done;
-  dialog.addEventListener('cancel', e => { e.preventDefault(); done(); });
-  go.onclick = async () => {
-    go.disabled = true; err.textContent = 'Unlocking…';
-    try {
-      const items = await openKeys(pass.value, box);
-      if (!Object.keys(items).length) throw new Error('wrong');
-      // the file wins when its key is new to this browser; your own toggles are kept otherwise
-      const changed = Object.entries(items).filter(([k, v]) => keyIsNew(localStorage.getItem(k), v));
-      changed.forEach(([k, v]) => localStorage.setItem(k, v));
-      sessionStorage.setItem(KEY_UNLOCKED, '1');
-      pass.value = '';
-      if (changed.length) location.reload(); else dialog.close();
-    } catch { err.textContent = 'That passphrase does not open the keys file.'; go.disabled = false; pass.select(); }
-  };
-  pass.onkeydown = e => { if (e.key === 'Enter') go.click(); };
-  dialog.showModal(); pass.focus();
+    if (!r.ok) return null;
+    const box = await r.json();
+    return box && box.v === 1 ? box : null;
+  } catch { return null; }
+}
+
+// resolves once the keys are in; reloads first if they changed. Resolves false if the passphrase is forgotten.
+function askPassphrase(box) {
+  return new Promise(resolve => {
+    const dialog = $('unlock'), pass = $('unlockPass'), err = $('unlockErr'), go = $('unlockGo');
+    dialog.addEventListener('cancel', e => e.preventDefault());
+    $('unlockLater').onclick = () => { dialog.close(); resolve(false); };
+    go.onclick = async () => {
+      go.disabled = true; err.textContent = 'Unlocking…';
+      try {
+        const items = await openKeys(pass.value, box);
+        if (!Object.keys(items).length) throw new Error('wrong');
+        // the file wins when its key is new to this browser; your own toggles are kept otherwise
+        const changed = Object.entries(items).filter(([k, v]) => keyIsNew(localStorage.getItem(k), v));
+        changed.forEach(([k, v]) => localStorage.setItem(k, v));
+        sessionStorage.setItem(KEY_UNLOCKED, '1');
+        pass.value = '';
+        if (changed.length) return location.reload();
+        dialog.close(); resolve(true);
+      } catch { err.textContent = 'That passphrase does not open the keys file.'; go.disabled = false; pass.select(); }
+    };
+    pass.onkeydown = e => { if (e.key === 'Enter') go.click(); };
+    dialog.showModal(); pass.focus();
+  });
+}
+
+const setupAt = step => { location.hash = step === 'welcome' ? '#welcome' : '#setup/' + step; };
+
+// every time the site opens: passphrase if all is set up, setup if something is missing or has expired
+async function openSite() {
+  if (GUEST) return;
+  const box = await fetchBox();
+  if (box && !sessionStorage.getItem(KEY_UNLOCKED)) {
+    if (!await askPassphrase(box)) return setupAt('saving');
+  }
+  const has = k => !!localStorage.getItem(k);
+  const missing = !has('journal:github') ? 'saving' : !has('journal:lenses') ? 'lenses' : !box ? 'passphrase' : null;
+  if (missing) return setupAt(!has('journal:github') && !has('journal:lenses') && !box ? 'welcome' : missing);
+  // a lens token that GitHub no longer accepts
+  lenses.texts().catch(error => { if (error.kind === 'auth') setupAt('lenses'); });
 }
 
 function keyIsNew(localRaw, fileRaw) {

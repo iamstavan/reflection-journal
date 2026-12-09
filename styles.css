@@ -267,7 +267,7 @@ textarea{resize:vertical;min-height:112px}
 /* Setup */
 .setup .cover-in,.setup-card{max-width:688px}
 .setup-card{position:relative;width:calc(100% - 48px);margin:0 auto}
-.steps{list-style:none;display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:0 0 20px;padding:0}
+.steps{list-style:none;display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:0 0 20px;padding:0}
 .steps li{border-top:4px solid var(--divider);padding-top:6px;font-size:13px;color:var(--muted)}
 .steps li.done{border-top-color:var(--emblem)}
 .steps li[aria-current]{border-top-color:var(--ink);color:var(--ink);font-weight:600}
