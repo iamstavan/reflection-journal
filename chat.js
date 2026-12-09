@@ -91,7 +91,9 @@ async function nextTurn({gemini, skills, context, said, dropped}) {
   const text = context + (said.length ? `\n\nTHE CONVERSATION SO FAR\n${talkText(said)}` : '');
 
   let why = '';
+  const began = Date.now();
   for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt && Date.now() - began > 120000) throw new Error('Gemini and the backup are both too slow right now. Try again in a few minutes.');
     const out = await gemini.json(system, text + (why ? `\n\nYOUR LAST ANSWER WAS REJECTED: ${why} Answer again and keep to every rule.` : ''), TURN_SCHEMA);
     if (out.kind === 'done' && listening) return {kind: 'done'};
     if (out.kind === 'listen' && String(out.reply || '').trim()) return {kind: 'listen', reply: String(out.reply).trim().slice(0, 400)};

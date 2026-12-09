@@ -10,8 +10,8 @@ function createBackup({storage, fetchFn = (...a) => fetch(...a)}) {
   const write = value => storage.setItem(KEY_BACKUP, JSON.stringify(value));
 
   async function chat(system, text, model) {
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 75000);
-    let res;
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 60000);
+    let res, answer;
     try {
       res = await fetchFn('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST',
@@ -24,14 +24,17 @@ function createBackup({storage, fetchFn = (...a) => fetch(...a)}) {
           provider: {data_collection: 'deny'}
         })
       });
-    } catch { throw new Error(stop.signal.aborted ? 'OpenRouter took too long to answer.' : 'Could not reach OpenRouter.'); }
-    finally { clearTimeout(timer); }
-    if (!res.ok) {
-      const why = (((await res.json().catch(() => ({}))) || {}).error || {}).message || '';
-      if (res.status === 401) throw new Error('OpenRouter did not accept the key.');
-      throw new Error(`OpenRouter answered with error ${res.status}${why ? `: ${String(why).slice(0, 140)}` : ''}.`);
-    }
-    const answer = await res.json();
+      if (!res.ok) {
+        const why = (((await res.json().catch(() => ({}))) || {}).error || {}).message || '';
+        if (res.status === 401) throw new Error('OpenRouter did not accept the key.');
+        throw new Error(`OpenRouter answered with error ${res.status}${why ? `: ${String(why).slice(0, 140)}` : ''}.`);
+      }
+      answer = await res.json();
+    } catch (error) {
+      if (stop.signal.aborted) throw new Error('OpenRouter took too long to answer.');
+      if (error.message && error.message.startsWith('OpenRouter')) throw error;
+      throw new Error('Could not reach OpenRouter.');
+    } finally { clearTimeout(timer); }
     const out = (((answer.choices || [])[0] || {}).message || {}).content;
     if (!out || !String(out).trim()) throw new Error('OpenRouter gave an empty answer.');
     return String(out);

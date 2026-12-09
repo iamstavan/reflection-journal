@@ -14,7 +14,7 @@ function createGemini({storage, backup = null, fetchFn = (...a) => fetch(...a)})
 
   async function call(key, model, action, body) {
     let res;
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 75000);
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45000);
     try {
       res = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}${action}`, {
         method: body ? 'POST' : 'GET',
@@ -23,9 +23,14 @@ function createGemini({storage, backup = null, fetchFn = (...a) => fetch(...a)})
         headers: {'x-goog-api-key': key, ...(body ? {'Content-Type': 'application/json'} : {})},
         ...(body ? {body: JSON.stringify(body)} : {})
       });
-    } catch { throw tag(new Error(stop.signal.aborted ? 'Gemini took too long to answer. Try again.' : 'Could not reach Gemini. Check your connection.'), 'busy'); }
-    finally { clearTimeout(timer); }
-    if (res.ok) return res.json();
+    } catch { clearTimeout(timer); throw tag(new Error(stop.signal.aborted ? 'Gemini took too long to answer. Try again.' : 'Could not reach Gemini. Check your connection.'), 'busy'); }
+    // the timer keeps running while the answer is read, so a stalled body cannot hang the page
+    if (res.ok) {
+      try { return await res.json(); }
+      catch { throw tag(new Error(stop.signal.aborted ? 'Gemini took too long to answer. Try again.' : 'Gemini’s answer could not be read.'), 'busy'); }
+      finally { clearTimeout(timer); }
+    }
+    clearTimeout(timer);
     if (res.status === 404) throw tag(new Error(`Gemini has no model called “${model}”. Check the model name.`), 'missing');
     const detail = (((await res.json().catch(() => ({}))) || {}).error || {}).message || '';
     if (res.status === 429) throw tag(new Error(`Gemini’s limit is reached. Check your credits and spend cap in AI Studio.${detail ? ` (${detail.slice(0, 140)})` : ''}`), 'busy', res.status);
