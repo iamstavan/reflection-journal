@@ -4,6 +4,9 @@
 
 const KEY_GEMINI = 'journal:gemini';
 const DEFAULT_MODEL = 'gemini-3.8-flash';
+const THIRD_MODEL = 'gemini-3.5-flash-lite';
+// the free daily allowance starts again at midnight Pacific time; 08:00 UTC is a safe stand-in
+const nextReset = now => { const d = new Date(now); d.setUTCHours(8, 0, 0, 0); return d.getTime() <= now ? d.getTime() + 86400000 : d.getTime(); };
 
 const tag = (error, kind, status) => { error.kind = kind; error.status = status; return error; };
 const pause = ms => new Promise(r => setTimeout(r, ms));
@@ -33,25 +36,40 @@ function createGemini({storage, backup = null, fetchFn = (...a) => fetch(...a)})
     clearTimeout(timer);
     if (res.status === 404) throw tag(new Error(`Gemini has no model called “${model}”. Check the model name.`), 'missing');
     const detail = (((await res.json().catch(() => ({}))) || {}).error || {}).message || '';
-    if (res.status === 429) throw tag(new Error(`Gemini’s limit is reached. Check your credits and spend cap in AI Studio.${detail ? ` (${detail.slice(0, 140)})` : ''}`), 'busy', res.status);
+    if (res.status === 429) { const limit = tag(new Error(`Gemini’s limit is reached. Check your credits and spend cap in AI Studio.${detail ? ` (${detail.slice(0, 140)})` : ''}`), 'busy', res.status); limit.daily = /per ?day|daily|PerDay/i.test(detail); throw limit; }
     if (res.status >= 500) throw tag(new Error(`Gemini is busy (error ${res.status}${detail ? `: ${detail.slice(0, 140)}` : ''}). Try again in a moment.`), 'busy', res.status);
     const why = detail;
     if (res.status === 400 && body && why && !/api key/i.test(why)) throw new Error(`Gemini refused the request: ${why.slice(0, 200)}`);
     throw new Error('Gemini did not accept this key. Check that all of it was copied and that its restrictions allow this website.');
   }
 
-  // a busy or missing model is not the end: the backup model answers, then the first one is tried again
+  // a busy or missing model is not the end: the next one answers. A model whose daily allowance is used up is
+  // left alone until it starts again, and no model is asked twice for one request.
   let tell = () => {};
-  async function ask(action, body) {
+  const spent = () => read().spent || {};
+  const rest = (model, until) => write({...read(), spent: {...spent(), [model]: until}});
+  const resting = model => (spent()[model] || 0) > Date.now();
+  const why = error => error.kind === 'missing' ? 'not found' : error.daily ? 'daily limit reached' : error.status === 429 ? 'rate limit reached' :
+    error.status ? `busy (error ${error.status})` : /too long/.test(error.message) ? 'too slow' : 'not answering';
+  async function ask(action, body, plain) {
     const first = read().model || DEFAULT_MODEL, second = read().backup || DEFAULT_MODEL;
-    const order = second !== first ? [first, second, first] : [first, first];
+    const all = [first, second, THIRD_MODEL].filter((m, i, list) => list.indexOf(m) === i);
+    const order = all.filter(m => !resting(m));
+    if (!order.length) throw tag(new Error('Every Gemini model has used its free allowance for today. It starts again tomorrow.'), 'busy', 429);
     let last;
     for (let i = 0; i < order.length; i++) {
-      try { return await call(read().key, order[i], action, body); }
-      catch (error) {
+      try {
+        try { return await call(read().key, order[i], action, body); }
+        catch (error) {
+          // some models fail on a fixed answer shape; the same request is tried once in words instead
+          if (!plain || error.kind !== 'busy' || !(error.status >= 500)) throw error;
+          return await call(read().key, order[i], action, plain);
+        }
+      } catch (error) {
         last = error;
         if (error.kind !== 'busy' && error.kind !== 'missing') throw error;
-        if (i < order.length - 1) { tell(order[i + 1] !== order[i] ? `Gemini is busy. Trying ${order[i + 1]}…` : 'Gemini is busy. Trying again…'); await pause(1500); }
+        if (error.status === 429) rest(order[i], error.daily ? nextReset(Date.now()) : Date.now() + 60000);
+        if (i < order.length - 1) { tell(`${order[i]}: ${why(error)}. Trying ${order[i + 1]}…`); await pause(1500); }
       }
     }
     throw last;
@@ -110,22 +128,14 @@ function createGemini({storage, backup = null, fetchFn = (...a) => fetch(...a)})
     // an answer in a fixed shape, for the lens questions and the draft
     json(system, text, schema) { return withBackup(() => this.geminiJson(system, text, schema), () => backup.json(system, text, schema)); },
     async geminiJson(system, text, schema) {
-      let answer;
-      try {
-        answer = await ask(':generateContent', {
-          systemInstruction: {parts: [{text: system}]},
-          contents: [{role: 'user', parts: [{text}]}],
-          generationConfig: {responseMimeType: 'application/json', responseSchema: schema}
-        });
-      } catch (error) {
-        if (error.kind !== 'busy' || !(error.status >= 500)) throw error;
-        // some models fail on a fixed answer shape; ask for the same JSON in words instead
-        answer = await ask(':generateContent', {
-          systemInstruction: {parts: [{text: `${system}\nReply with JSON only, shaped like this schema: ${JSON.stringify(schema)}`}]},
-          contents: [{role: 'user', parts: [{text}]}],
-          generationConfig: {responseMimeType: 'application/json'}
-        });
-      }
+      const contents = [{role: 'user', parts: [{text}]}];
+      const answer = await ask(':generateContent', {
+        systemInstruction: {parts: [{text: system}]}, contents,
+        generationConfig: {responseMimeType: 'application/json', responseSchema: schema}
+      }, {
+        systemInstruction: {parts: [{text: `${system}\nReply with JSON only, shaped like this schema: ${JSON.stringify(schema)}`}]}, contents,
+        generationConfig: {responseMimeType: 'application/json'}
+      });
       const parts = (((answer.candidates || [])[0] || {}).content || {}).parts || [];
       try { return JSON.parse(parts.filter(p => !p.thought).map(p => p.text || '').join('')) || {}; }
       catch { throw new Error('Gemini’s answer could not be read.'); }
