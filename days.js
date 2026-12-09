@@ -73,7 +73,8 @@ const replies = {}, busy = {}, trouble = {}, notes = {};
 const talkFor = day => ({said: [], current: null, dropped: [], over: false, begun: false, ...(store.get('talk') || {})[day]});
 const saveTalk = (day, talk) => store.set('talk', {...(store.get('talk') || {}), [day]: talk});
 const lensHost = day => day === 1 ? $('lens1') : dayNumber === day ? $('dayMain').querySelector('.lens') : null;
-const asked = turn => turn.kind === 'listen' ? turn.reply : `As per the lens '${turn.lens}' from the '${turn.skill}' skill: ${turn.question}`;
+// only the question is shown; the lens behind it stays out of sight
+const asked = turn => turn.kind === 'listen' ? turn.reply : turn.question;
 const contextFor = day => lensContext(day, id => store.get(id), data.energy);
 // questions run only when Gemini and the lenses are ready, and not on a hard day
 const questionsOn = () => !GUEST && gemini.on && lenses.names.length > 0 && !lowDay();
@@ -116,7 +117,7 @@ async function askNext(day) {
 
 function answerLens(day, answer) {
   const talk = talkFor(day), turn = talk.current;
-  talk.said.push({q: asked(turn), a: answer, listen: turn.kind === 'listen'});
+  talk.said.push({q: asked(turn), a: answer, listen: turn.kind === 'listen', lens: turn.lens || ''});
   if (!answer && turn.lens) talk.dropped.push(turn.lens);
   talk.current = null; replies[day] = '';
   if (talk.said.length >= TALK_MAX) talk.over = true;
@@ -161,7 +162,7 @@ function renderLens(host, day) {
   const talk = talkFor(day), turn = talk.current;
   const parts = [node('h2', null, 'Questions to think with'),
     node('p', {class: 'muted'}, 'Four questions, one at a time. Each builds on what you wrote and answered, today and on the days before.'),
-    talk.said.map(s => [node('p', {class: 'bubble'}, s.q), s.a ? node('p', {class: 'bubble mine'}, s.a) : node('p', {class: 'muted caption'}, 'Set aside. This lens will not come back.')])];
+    talk.said.map(s => [node('p', {class: 'bubble'}, s.q), s.a ? node('p', {class: 'bubble mine'}, s.a) : node('p', {class: 'muted caption'}, 'Set aside.')])];
 
   if (busy[day]) parts.push(loader(busy[day]));
   else if (trouble[day]) parts.push(node('p', {class: 'msg problem', role: 'status'}, trouble[day]),
@@ -170,7 +171,7 @@ function renderLens(host, day) {
     node('p', {class: 'bubble'}, asked(turn)),
     node('textarea', {'data-k': 'reply' + day, 'aria-label': 'Your answer', placeholder: 'Answer in your own words', maxlength: 2000, value: replies[day] || '', oninput: e => { replies[day] = e.target.value; }}),
     node('div', {class: 'row between'},
-      node('span', {class: 'row tight'}, turn.kind === 'question' && button('Not this lens', () => answerLens(day, ''), 'pill small quiet')),
+      node('span', {class: 'row tight'}, turn.kind === 'question' && button('Ask something else', () => answerLens(day, ''), 'pill small quiet')),
       button('Send', () => { const text = (replies[day] || '').trim(); if (text) answerLens(day, text); })));
   else if (talk.over) parts.push(node('p', {class: 'muted'}, 'That is the last question for today.'));
   else parts.push(node('div', {class: 'row'}, button('Try again', () => askNext(day))));

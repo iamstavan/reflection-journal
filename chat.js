@@ -77,6 +77,7 @@ async function nextTurn({gemini, skills, context, said, dropped}) {
     'You are the quiet questioner in a private reflection journal. This is not therapy.',
     'Choose the next lens from the skill files below, based on what this person wrote today, how they just replied, their energy, and what they wrote on earlier days. The strongest fit goes first.',
     'Ask exactly one question. Build it on one particular thing they wrote, quoting or naming it, and let it follow from their last reply. Where an earlier day connects or contradicts, say so. Make it fresh and concrete, never generic. Invent nothing.',
+    'The question must make sense on its own, with no explanation around it. Say what you mean in plain words: name the thing they wrote and the day or month it came from. Never mention the lens, the skill, a framework or any method, and use no jargon from the skill files. They only see the question.',
     'Match the tone to their energy and the weather of what they wrote: lighter and slower when it is low or stormy.',
     'Never tell them what to want, never flatter, never diagnose, give no advice.',
     'If their words show a hard day, use kind "listen": two plain sentences in "reply" that show you heard, with no lens and no advice.',
@@ -94,17 +95,22 @@ async function nextTurn({gemini, skills, context, said, dropped}) {
     if (out.kind === 'done' && listening) return {kind: 'done'};
     if (out.kind === 'listen' && String(out.reply || '').trim()) return {kind: 'listen', reply: String(out.reply).trim().slice(0, 400)};
     // the rules are checked here too, not only asked for
-    const skill = skills.find(s => s.name === out.skill), question = String(out.question || '').trim(), lens = String(out.lens || '').trim();
+    const question = String(out.question || '').trim(), said_lens = String(out.lens || '').trim();
+    // which skill it drew on only matters for setting a lens aside, so a close match is enough
+    const skill = skills.find(s => s.name === out.skill) || skills.find(s => bare(s.name) === bare(out.skill)) ||
+      skills.find(s => bare(out.skill) && (bare(s.name).includes(bare(out.skill)) || bare(out.skill).includes(bare(s.name)))) ||
+      skills.find(s => bare(said_lens) && bare(s.text).includes(bare(said_lens)));
+    const lens = said_lens && skill && bare(skill.text).includes(bare(said_lens)) ? said_lens : skill ? skill.name : '';
     if (out.kind !== 'question') why = 'Use kind "question" (or "listen" only for a hard day).';
     else if (listening) why = 'You are listening now, so use "listen".';
     else if (!skill) why = `"skill" must be one of: ${skills.map(s => s.name).join(', ')}.`;
-    else if (!bare(lens) || !bare(skill.text).includes(bare(lens))) why = '"lens" must be a lens name exactly as that skill file writes it.';
     else if (dropped.some(d => bare(d) === bare(lens))) why = 'That lens was set aside. Pick another.';
-    else if (question.length > 320) why = 'The question was too long. Keep it under 320 characters.';
+    else if (/\b(lens(es)?|skills?)\b/i.test(question)) why = 'Do not mention the lens or the skill. Ask the question in plain words.';
+    else if (question.length > 600) why = 'The question was too long. Keep it under 600 characters.';
     else if ((question.match(/\?/g) || []).length !== 1) why = 'Ask exactly one question, with one question mark.';
     else return {kind: 'question', skill: skill.name, lens, question};
   }
-  throw new Error('Gemini did not keep to the lens rules after four tries. Try again.');
+  throw new Error(`Gemini did not keep to the rules after four tries. Last problem: ${why} Try again.`);
 }
 
 const DRAFT_SCHEMA = {type: 'OBJECT', required: ['lines'], properties: {lines: {type: 'ARRAY', items: {type: 'STRING'}}}};
