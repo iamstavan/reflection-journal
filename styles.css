@@ -350,3 +350,5 @@ dialog.closing{animation:fall var(--t-press) var(--ease-out) both}
   .sheet h3{margin-top:12px}
   .sheet input{border:0!important;padding:0}
 }
+#unlock input{width:100%;box-sizing:border-box}
+#kbPass2{width:100%;box-sizing:border-box}

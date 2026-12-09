@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- This page holds your keys: no outside scripts, and it may only talk to GitHub and Gemini. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com https://generativelanguage.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://generativelanguage.googleapis.com; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Seven days on 2026</title>
 <link rel="preload" href="fonts/InstrumentSerif-Regular.woff2" as="font" type="font/woff2" crossorigin>
@@ -15,6 +15,8 @@
 <script src="store.js" defer></script>
 <script src="guest.js" defer></script>
 <script src="lenses.js" defer></script>
+<script src="keybox.js" defer></script>
+<script src="keybox-ui.js" defer></script>
 <script src="gemini.js" defer></script>
 <script src="chat.js" defer></script>
 <script src="setup.js" defer></script>
@@ -191,7 +193,7 @@
 
   <div class="card setup-card">
     <ol class="steps" id="setupSteps" aria-label="Setup progress">
-      <li><span>Welcome</span></li><li><span>Saving</span></li><li><span>Lenses</span></li><li><span>Gemini</span></li>
+      <li><span>Welcome</span></li><li><span>Saving</span></li><li><span>Lenses</span></li><li><span>Gemini</span></li><li><span>Passphrase</span></li>
     </ol>
 
     <div data-step="welcome">
@@ -261,6 +263,30 @@
         </span>
       </div>
     </form>
+    <form id="keyForm" data-step="passphrase" novalidate hidden>
+      <h2>Choose a passphrase</h2>
+      <p>Your three keys are sealed with it into a file called <code>keys.json</code>. Next time, on this or any device, you type the passphrase instead of pasting keys again.</p>
+      <p>The file is public on your website, so only the passphrase protects the keys. Use at least 14 characters, such as four unrelated words. Nobody can reset it.</p>
+      <label for="kbPass">Passphrase</label>
+      <div class="field-row">
+        <input id="kbPass" type="password" autocomplete="new-password" spellcheck="false" aria-describedby="kbMsg">
+        <button type="button" id="kbReveal" class="pill quiet small" aria-pressed="false">Show</button>
+      </div>
+      <label for="kbPass2">Type it again</label>
+      <input id="kbPass2" type="password" autocomplete="new-password" spellcheck="false">
+      <p id="kbMsg" class="msg" role="status"></p>
+      <ol class="how" id="kbUpload" hidden>
+        <li>Open the <strong>reflection-journal</strong> repository on GitHub, then Add file, then Upload files.</li>
+        <li>Drop <code>keys.json</code> from your Downloads folder in, replacing any old one, and commit it.</li>
+      </ol>
+      <div class="row between">
+        <a class="pill" href="#setup/gemini">Back</a>
+        <span class="row tight">
+          <a class="pill" id="kbSkip" href="#day1">Skip for now</a>
+          <button type="submit" id="kbSeal" class="pill primary">Seal my keys</button>
+        </span>
+      </div>
+    </form>
   </div>
 </section>
 
@@ -311,6 +337,15 @@
     <p id="forgetDone" role="status"></p>
   </div>
   <div class="row between"><button type="button" class="pill quiet" id="startGuest">Start guest demo</button><button type="button" class="pill" id="closeSettings">Close</button></div>
+</dialog>
+
+<dialog id="unlock" aria-labelledby="unlockTitle">
+  <h2 id="unlockTitle">Unlock your keys</h2>
+  <p>Type your passphrase to open your journal.</p>
+  <label for="unlockPass">Passphrase</label>
+  <input id="unlockPass" type="password" autocomplete="current-password" spellcheck="false">
+  <p id="unlockErr" class="caption" role="status"></p>
+  <div class="row between"><button type="button" class="pill quiet" id="unlockLater">Not now</button><button type="button" class="pill" id="unlockGo">Unlock</button></div>
 </dialog>
 
 <dialog id="conflict" aria-labelledby="conflictTitle">

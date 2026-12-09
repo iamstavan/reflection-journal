@@ -1,12 +1,13 @@
 'use strict';
 // Setup walkthrough, the connection part of Settings, and the "which version?" question.
 
-const SETUP_STEPS = ['welcome', 'saving', 'lenses', 'gemini'];
+const SETUP_STEPS = ['welcome', 'saving', 'lenses', 'gemini', 'passphrase'];
 const SETUP_HEADS = {
   welcome: ['Welcome', 'Seven days on 2026', 'A private journal of your year. Setting it up takes about ten minutes, once on each device.'],
-  saving: ['Setup · step 2 of 4', 'A home for your journal', 'Your entries go to a private GitHub repository that only you can open.'],
-  lenses: ['Setup · step 3 of 4', 'Your lenses', 'The questions come from your own lens-skills repository, read when needed.'],
-  gemini: ['Setup · step 4 of 4', 'A helper, if you want one', 'Gemini can suggest titles, ask lens questions and draft your day. The journal works fully without it.']
+  saving: ['Setup · step 2 of 5', 'A home for your journal', 'Your entries go to a private GitHub repository that only you can open.'],
+  lenses: ['Setup · step 3 of 5', 'Your lenses', 'The questions come from your own lens-skills repository, read when needed.'],
+  gemini: ['Setup · step 4 of 5', 'A helper, if you want one', 'Gemini can suggest titles, ask lens questions and draft your day. The journal works fully without it.'],
+  passphrase: ['Setup · step 5 of 5', 'One passphrase for next time', 'So you never paste the keys again.']
 };
 
 function showSetupStep(step) {
@@ -87,10 +88,10 @@ function bindSetup({store, lenses, gemini}) {
     keyForm({
       form: $('aiForm'), input: $('aiKey'), reveal: $('aiReveal'), msg: $('aiMsg'), button: $('aiCheck'), label: 'Test the key',
       async check(value) { await gemini.connect(value, $('aiModel').value); return `Gemini answers. Model: ${gemini.model}.`; },
-      next: () => { location.hash = '#day1'; }
+      next: () => { location.hash = '#setup/passphrase'; }
     })
   ];
-  $('skipAi').onclick = () => { gemini.setOn(false); location.hash = '#day1'; };
+  $('skipAi').onclick = () => { gemini.setOn(false); location.hash = '#setup/passphrase'; };
 
   return {
     enter(step) {

@@ -534,7 +534,7 @@ function route(moveFocus) {
 }
 
 root.dataset.sky = timeOfDay();
-buildStops(); buildDay1(); bindArrival(); bindEntry(); bindSettings(); bindGuest();
+buildStops(); buildDay1(); bindArrival(); bindEntry(); bindSettings(); bindKeybox(); bindGuest();
 $('dcOpen').addEventListener('click', e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); walkIn(); });
 $('print').onclick = () => print();
 askConflict = bindConflicts({store});
@@ -548,6 +548,7 @@ if (!GUEST && navigator.storage && navigator.storage.persist) navigator.storage.
 if (/^#(welcome|setup\/)/.test(location.hash)) history.replaceState(null, '', location.pathname);
 route(false);
 store.sync();
+offerUnlock();
 addEventListener('hashchange', () => { store.flush(); arrived = false; route(true); });
 addEventListener('pagehide', () => store.flush());
 addEventListener('online', () => store.sync());
