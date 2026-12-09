@@ -42,9 +42,18 @@ function dayText(n, get) {
   return parts.filter(Boolean).join('\n');
 }
 
+// what was asked and answered on one day (a skipped question has no answer)
+function dayTalk(n, get) {
+  const said = ((get('talk') || {})[n] || {}).said || [];
+  return said.filter(s => s.a).map(s => `Asked: ${s.q}\nTheir answer: ${s.a}`).join('\n');
+}
+
 function lensContext(day, get, energy) {
   const earlier = [];
-  for (let n = 1; n < day; n++) { const text = dayText(n, get); if (text) earlier.push(`Day ${n}, ${CHAT_DAYS[n - 1]}\n${text}`); }
+  for (let n = 1; n < day; n++) {
+    const text = [dayText(n, get), dayTalk(n, get) && `Questions that day and their answers\n${dayTalk(n, get)}`].filter(Boolean).join('\n');
+    if (text) earlier.push(`Day ${n}, ${CHAT_DAYS[n - 1]}\n${text}`);
+  }
   return [
     `Today is day ${day} of 7: ${CHAT_DAYS[day - 1]}.`,
     energy ? `Energy today: ${energy} of 5.` : '',
@@ -71,7 +80,7 @@ async function nextTurn({gemini, skills, context, said, dropped}) {
     'Match the tone to their energy and the weather of what they wrote: lighter and slower when it is low or stormy.',
     'Never tell them what to want, never flatter, never diagnose, give no advice.',
     'If their words show a hard day, use kind "listen": two plain sentences in "reply" that show you heard, with no lens and no advice.',
-    'If no lens would add anything, use kind "done".',
+    'Four questions are asked every day, so always ask the next one. Use "done" only when you are listening.',
     'For a question give "skill" (the skill name exactly), "lens" (a lens name exactly as that file writes it) and "question".',
     dropped.length ? `Never use these lenses again: ${dropped.join(', ')}.` : '',
     listening ? 'You are listening now: use only "listen" or "done".' : '',
@@ -81,7 +90,7 @@ async function nextTurn({gemini, skills, context, said, dropped}) {
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const out = await gemini.json(system, text, TURN_SCHEMA);
-    if (out.kind === 'done') return {kind: 'done'};
+    if (out.kind === 'done' && listening) return {kind: 'done'};
     if (out.kind === 'listen' && String(out.reply || '').trim()) return {kind: 'listen', reply: String(out.reply).trim().slice(0, 400)};
     // the rules are checked here too, not only asked for
     const skill = skills.find(s => s.name === out.skill), question = String(out.question || '').trim(), lens = String(out.lens || '').trim();
@@ -106,4 +115,33 @@ async function draftLines({gemini, context, said}) {
   return lines.map(t => '• ' + t).join('\n');
 }
 
-if (typeof module !== 'undefined') module.exports = {lensContext, nextTurn, draftLines, TALK_MAX};
+// the whole week, for the report: every day's page, five lines, questions and answers
+function weekText(get) {
+  const days = [];
+  for (let n = 1; n <= 7; n++) {
+    const text = [dayText(n, get), dayTalk(n, get) && `Questions and their answers\n${dayTalk(n, get)}`].filter(Boolean).join('\n');
+    if (text) days.push(`Day ${n}, ${CHAT_DAYS[n - 1]}\n${text}`);
+  }
+  return days.join('\n\n').slice(0, 40000);
+}
+
+const REPORT_SCHEMA = {type: 'OBJECT', required: ['sentence', 'paragraphs'], properties: {
+  sentence: {type: 'STRING'}, paragraphs: {type: 'ARRAY', items: {type: 'STRING'}}
+}};
+
+async function draftReport({gemini, get}) {
+  const week = weekText(get);
+  if (!week) throw new Error('There is nothing written yet to build a report from.');
+  const out = await gemini.json([
+    'Write the report of a seven-day reflection on 2026, in the first person, as the person who wrote the material below.',
+    '"sentence": 2026 in one sentence, at most 25 words. "paragraphs": four to six short paragraphs that follow the week from the year map to the letter.',
+    'Use their own words and particular details, and bring in what they answered to the questions. Show where days connect or contradict each other. Plain and vivid, never generic.',
+    'Invent nothing. No advice, no praise, no diagnosis. Leave out money figures.'
+  ].join(' '), week, REPORT_SCHEMA);
+  const sentence = String(out.sentence || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  const paragraphs = (Array.isArray(out.paragraphs) ? out.paragraphs : []).map(t => String(t).replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 8);
+  if (!sentence || !paragraphs.length) throw new Error('Gemini gave no report. Try again.');
+  return {sentence, text: paragraphs.join('\n\n')};
+}
+
+if (typeof module !== 'undefined') module.exports = {lensContext, nextTurn, draftLines, draftReport, TALK_MAX};

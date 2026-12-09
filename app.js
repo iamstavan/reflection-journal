@@ -384,17 +384,19 @@ function renderEntry() {
   $('suggest').hidden = !gemini.on;
   renderStep(); renderMood(); paintSkies();
 }
-// day 1 has two steps: the months, then three surprises
-let onSurprises = false;
+// day 1 has three steps: the months, three surprises, then the questions
+let onSurprises = false, onQuestions = false;
 const lowDay = () => data.energy === 1 || data.energy === 2;
 function renderStep() {
-  if (lowDay()) onSurprises = false;
-  $('entry').hidden = onSurprises;
+  if (lowDay()) onSurprises = onQuestions = false;
+  $('entry').hidden = onSurprises || onQuestions;
   $('surprises').hidden = !onSurprises;
-  $('lens1').hidden = !onSurprises;
-  $('prev').disabled = !onSurprises && data.current === 0;
-  $('prev').setAttribute('aria-label', onSurprises ? 'Back to the months' : 'Previous month');
-  $('next').textContent = onSurprises ? 'Finish day 1' : data.current < 11 ? 'Next month' : lowDay() ? 'Finish day 1' : 'Three surprises';
+  $('lens1').hidden = !onQuestions;
+  $('prev').disabled = !onSurprises && !onQuestions && data.current === 0;
+  $('prev').setAttribute('aria-label', onQuestions ? 'Back to the surprises' : onSurprises ? 'Back to the months' : 'Previous month');
+  const last = onQuestions || (onSurprises && !questionsOn()) || (!onSurprises && !onQuestions && data.current === 11 && lowDay());
+  $('next').textContent = last ? 'Finish day 1' : onSurprises ? 'Questions' : data.current < 11 ? 'Next month' : 'Three surprises';
+  $('next').disabled = onQuestions && !talkDone(1);
 }
 function showSurprises(show) {
   onSurprises = show;
@@ -408,6 +410,7 @@ function showSurprises(show) {
 function select(i, reveal) {
   const from = data.current;
   data.current = i;
+  if (onQuestions) { onQuestions = false; renderStep(); }
   if (onSurprises) showSurprises(false);
   panes.forEach((_, k) => drawPane(k));
   if (from !== i) { writeJson(KEY_PLACE, i); renderEntry(); const inner = $('entryInner'); inner.classList.remove('from-left', 'from-right'); replay(inner, i > from ? 'from-right' : 'from-left'); }
@@ -458,9 +461,10 @@ function bindEntry() {
 
   const go = i => select(i, true);
   const finish = () => { writeJson(KEY_FINISHED, true); chosen = null; store.flush(); location.hash = '#home'; };
-  $('prev').onclick = () => onSurprises ? showSurprises(false) : go(data.current - 1);
+  $('prev').onclick = () => onQuestions ? (onQuestions = false, showSurprises(true)) : onSurprises ? showSurprises(false) : go(data.current - 1);
   $('next').onclick = () => {
-    if (onSurprises) finish();
+    if (onQuestions) finish();
+    else if (onSurprises) { if (questionsOn()) beginTalk(1); else finish(); }
     else if (data.current < 11) go(data.current + 1);
     else if (lowDay()) finish();
     else showSurprises(true);
@@ -521,7 +525,7 @@ function route(moveFocus) {
     v.classList.remove('entering');
   });
   if (name === 'home') { chosen = null; renderSkies(); renderDayCard(); }
-  if (name === 'day1') { currentDay = 1; renderDay1(); renderLens($('lens1'), 1); }
+  if (name === 'day1') { currentDay = 1; onQuestions = questionsOn() && talkFor(1).begun && !talkFor(1).over; renderDay1(); if (onQuestions) renderLens($('lens1'), 1); }
   if (name === 'day') { currentDay = later; renderEnergy(); renderDay(later); }
   if (name === 'report') renderReport();
   if (name === 'setup') setup.enter(step); else setup.leave();

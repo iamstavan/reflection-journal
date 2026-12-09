@@ -352,3 +352,8 @@ dialog.closing{animation:fall var(--t-press) var(--ease-out) both}
 }
 #unlock input{width:100%;box-sizing:border-box}
 #kbPass2{width:100%;box-sizing:border-box}
+.report-text p{margin:0 0 .8em}
+.report-text textarea,.draft-preview{width:100%;box-sizing:border-box}
+.draft-preview{margin-top:10px;padding:12px 14px;border:1px dashed var(--divider);border-radius:12px;background:var(--card)}
+.qa{margin:0 0 .7em}.qa p{margin:0}.qa .q{font-size:13px;color:var(--muted)}
+.sheet h4{margin:1em 0 .4em;font-size:14px}

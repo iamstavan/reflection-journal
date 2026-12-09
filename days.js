@@ -60,17 +60,34 @@ function bullets(id, label, value, oninput, rows = 4) {
   return parts;
 }
 
-/* ---------- lens questions: after the activity, before your five lines ---------- */
-// The conversation stays on this device. Only the five lines you keep become the day's record.
-const KEY_TALK = 'journal:talk';
+/* ---------- questions: at the end of each day, four, one at a time ---------- */
+// Each day's questions and answers are kept in one file, "talk", so later days and the report can use them.
 const replies = {}, busy = {}, trouble = {}, notes = {};
-const allTalks = () => { try { return JSON.parse(vault.getItem(KEY_TALK)) || {}; } catch { return {}; } };
-const talkFor = day => ({said: [], current: null, dropped: [], over: false, ...allTalks()[day]});
-const saveTalk = (day, talk) => vault.setItem(KEY_TALK, JSON.stringify({...allTalks(), [day]: talk}));
+const talkFor = day => ({said: [], current: null, dropped: [], over: false, begun: false, ...(store.get('talk') || {})[day]});
+const saveTalk = (day, talk) => store.set('talk', {...(store.get('talk') || {}), [day]: talk});
 const lensHost = day => day === 1 ? $('lens1') : dayNumber === day ? $('dayMain').querySelector('.lens') : null;
-const showLens = day => { const host = lensHost(day); if (host) renderLens(host, day); };
 const asked = turn => turn.kind === 'listen' ? turn.reply : `As per the lens '${turn.lens}' from the '${turn.skill}' skill: ${turn.question}`;
 const contextFor = day => lensContext(day, id => store.get(id), data.energy);
+// questions run only when Gemini and the lenses are ready, and not on a hard day
+const questionsOn = () => !GUEST && gemini.on && lenses.names.length > 0 && !lowDay();
+// the questions of this day are finished, or there are none to ask
+const talkDone = day => !questionsOn() || talkFor(day).over;
+
+// redraw what depends on the talk: the questions, the five lines, the finish button
+function showLens(day) {
+  if (day === 1) { renderStep(); if (!$('lens1').hidden) renderLens($('lens1'), 1); return; }
+  if (dayNumber !== day) return;
+  const host = lensHost(day);
+  if (host && !host.hidden && talkFor(day).begun && !talkFor(day).over) renderLens(host, day); else redraw();
+}
+
+function beginTalk(day) {
+  const talk = talkFor(day);
+  talk.begun = true; saveTalk(day, talk);
+  if (day === 1) { onQuestions = true; onSurprises = false; }
+  showLens(day); if (day > 1) redraw();
+  if (!talk.current && !talk.over) askNext(day);
+}
 
 async function askNext(day) {
   busy[day] = 'Reading what you wrote…'; trouble[day] = notes[day] = ''; showLens(day);
@@ -81,6 +98,7 @@ async function askNext(day) {
     saveTalk(day, talk);
   } catch (error) { trouble[day] = error.message; }
   busy[day] = ''; showLens(day);
+  if (talkFor(day).over) finishTalk(day);
   const host = lensHost(day), next = host && host.querySelector('textarea');
   if (next && document.activeElement === document.body) next.focus({preventScroll: true});
 }
@@ -92,61 +110,64 @@ function answerLens(day, answer) {
   talk.current = null; replies[day] = '';
   if (talk.said.length >= TALK_MAX) talk.over = true;
   saveTalk(day, talk);
-  if (talk.over) showLens(day); else askNext(day);
+  if (talk.over) finishTalk(day); else askNext(day);
 }
 
-function stopLens(day) {
+// after the last question: the five lines are drafted, never over your own words
+function finishTalk(day) {
+  showLens(day);
+  if (day > 1) { redraw(); draftSummary(day); }
+}
+
+// no way out of a broken Gemini, so the questions can be set aside
+function skipTalk(day) {
   const talk = talkFor(day);
-  talk.current = null; talk.over = true; saveTalk(day, talk); showLens(day);
+  talk.current = null; talk.over = true; saveTalk(day, talk); trouble[day] = '';
+  showLens(day); if (day > 1) redraw();
 }
 
 async function draftSummary(day) {
   const untouched = () => { const area = $('summary'); return dayNumber === day && area && !area.value.trim() ? area : null; };
-  const kept = 'You have already written your lines, so they are left as they are.';
-  if (!untouched()) { notes[day] = kept; showLens(day); return; }
-  busy[day] = 'Drafting…'; trouble[day] = notes[day] = ''; showLens(day);
+  if (!untouched()) return;
+  busy[day] = 'Drafting your five lines…'; trouble[day] = notes[day] = ''; paintBusy(day);
   try {
     const lines = await draftLines({gemini, context: contextFor(day), said: talkFor(day).said});
     const area = untouched();                       // you may have started typing while it worked
-    if (area) { area.value = lines; dayRec.summary = lines; commit(); notes[day] = 'Drafted below. Change anything before you finish the day.'; }
-    else notes[day] = kept;
+    if (area) { area.value = lines; dayRec.summary = lines; commit(); notes[day] = 'Drafted by Gemini. Change anything before you finish the day.'; }
   } catch (error) { trouble[day] = error.message; }
-  busy[day] = ''; showLens(day);
+  busy[day] = ''; paintBusy(day);
+}
+// the drafting status sits above the five lines
+function paintBusy(day) {
+  const slot = dayNumber === day && $('draftNote');
+  if (!slot) return;
+  slot.textContent = busy[day] || trouble[day] || notes[day] || '';
+  slot.className = 'caption ' + (trouble[day] && !busy[day] ? 'msg problem' : 'muted');
 }
 
 function renderLens(host, day) {
-  const head = node('h2', null, 'Questions to think with');
-  const off = GUEST ? 'Lens questions are off in the guest demo.'
-    : !gemini.on ? 'Gemini is off, so there are no questions. Everything else works.'
-    : !lenses.names.length ? 'Load your lenses in setup to get questions.' : '';
-  if (off) { host.replaceChildren(head, node('p', {class: 'muted'}, off)); return; }
-
-  const talk = talkFor(day), turn = talk.current, started = talk.said.length || turn || talk.over;
-  const parts = [head,
-    node('p', {class: 'muted'}, 'One at a time, at most four, drawn from your day and the days before.'),
-    talk.said.map(s => [node('p', {class: 'bubble'}, s.q), s.a ? node('p', {class: 'bubble mine'}, s.a) : node('p', {class: 'muted caption'}, 'Skipped. This lens will not come back.')])];
+  const talk = talkFor(day), turn = talk.current;
+  const parts = [node('h2', null, 'Questions to think with'),
+    node('p', {class: 'muted'}, 'Four questions, one at a time. Each builds on what you wrote and answered, today and on the days before.'),
+    talk.said.map(s => [node('p', {class: 'bubble'}, s.q), s.a ? node('p', {class: 'bubble mine'}, s.a) : node('p', {class: 'muted caption'}, 'Set aside. This lens will not come back.')])];
 
   if (busy[day]) parts.push(node('p', {class: 'muted', role: 'status'}, busy[day]));
   else if (trouble[day]) parts.push(node('p', {class: 'msg problem', role: 'status'}, trouble[day]),
-    node('div', {class: 'row'}, button('Try again', () => { trouble[day] = ''; if (talk.over) draftSummary(day); else askNext(day); })));
+    node('div', {class: 'row'}, button('Try again', () => { trouble[day] = ''; askNext(day); }), button('Skip the questions', () => skipTalk(day), 'pill small quiet')));
   else if (turn) parts.push(
     node('p', {class: 'bubble'}, asked(turn)),
     node('textarea', {'data-k': 'reply' + day, 'aria-label': 'Your answer', placeholder: 'Answer in your own words', maxlength: 2000, value: replies[day] || '', oninput: e => { replies[day] = e.target.value; }}),
     node('div', {class: 'row between'},
-      node('span', {class: 'row tight'},
-        turn.kind === 'question' && button('Not this lens', () => answerLens(day, ''), 'pill small quiet'),
-        button('Stop here', () => stopLens(day), 'pill small quiet')),
+      node('span', {class: 'row tight'}, turn.kind === 'question' && button('Not this lens', () => answerLens(day, ''), 'pill small quiet')),
       button('Send', () => { const text = (replies[day] || '').trim(); if (text) answerLens(day, text); })));
-  else if (!talk.over) parts.push(
-    node('div', {class: 'row'}, button(started ? 'Next question' : 'Ask me a question', () => askNext(day))));
-  else parts.push(day > 1 ? node('div', {class: 'row'}, button('Draft my five lines', () => draftSummary(day))) : node('p', {class: 'muted'}, 'That is all for today.'));
+  else if (talk.over) parts.push(node('p', {class: 'muted'}, 'That is the last question for today.'));
+  else parts.push(node('div', {class: 'row'}, button('Try again', () => askNext(day))));
 
-  if (notes[day]) parts.push(node('p', {class: 'muted caption', role: 'status'}, notes[day]));
   // so you can see exactly what leaves this browser
   const sent = node('pre');
   parts.push(node('details', {class: 'sent', ontoggle: () => { sent.textContent = contextFor(day); }},
     node('summary', null, 'What Gemini receives'), sent,
-    node('p', {class: 'muted caption'}, 'Also your lens files and your replies here. Money figures from day 6 are left out.')));
+    node('p', {class: 'muted caption'}, 'Also your lens files and your answers here. Money figures from day 6 are left out.')));
   host.replaceChildren(...parts.flat(Infinity).filter(Boolean));
 }
 
@@ -157,9 +178,15 @@ const commit = () => store.set('day' + dayNumber, dayRec);
 function redraw() {
   const key = document.activeElement && document.activeElement.dataset.k;
   const parts = ACTIVITIES[dayNumber](dayRec);
-  const lens = node('article', {class: 'card lens extra'});
-  renderLens(lens, dayNumber);
-  $('dayMain').replaceChildren(...parts.flat().filter(Boolean), lens, summaryCard(), finishRow());
+  const on = questionsOn(), talk = talkFor(dayNumber);
+  const extra = [];
+  if (on && !talk.begun) extra.push(node('article', {class: 'card extra'},
+    node('h2', null, 'When the activity is done'),
+    node('p', {class: 'muted'}, 'Four questions follow, drawn from everything you have written so far.'),
+    node('div', {class: 'row'}, button('Ask me the questions', () => beginTalk(dayNumber), 'pill primary'))));
+  if (on && talk.begun) { const lens = node('article', {class: 'card lens extra'}); renderLens(lens, dayNumber); extra.push(lens); }
+  if (talkDone(dayNumber) && (talk.begun || !on)) extra.push(summaryCard());
+  $('dayMain').replaceChildren(...parts.flat().filter(Boolean), ...extra, finishRow());
   if (key) { const next = $('dayMain').querySelector(`[data-k="${CSS.escape(key)}"]`); if (next) next.focus({preventScroll: true}); }
 }
 const change = () => { commit(); redraw(); };
@@ -168,12 +195,13 @@ function summaryCard() {
   return node('article', {class: 'card summary extra'},
     node('h2', null, 'Your day in five lines'),
     node('p', {class: 'muted'}, 'Write them yourself, or correct a draft from Gemini. Nothing is replaced once you have typed.'),
+    node('p', {id: 'draftNote', class: 'caption muted', role: 'status'}),
     bullets('summary', 'Up to five lines', dayRec.summary, v => { dayRec.summary = v.split('\n').slice(0, 5).join('\n'); commit(); }, 5));
 }
 function finishRow() {
   return node('div', {class: 'finish'},
     node('a', {class: 'pill', href: '#home'}, 'Back home'),
-    button(`Finish day ${dayNumber}`, () => { dayRec.done = true; commit(); store.flush(); location.hash = '#home'; }, 'pill primary'));
+    button(`Finish day ${dayNumber}`, () => { dayRec.done = true; commit(); store.flush(); location.hash = '#home'; }, 'pill primary', talkDone(dayNumber) ? {} : {disabled: true, title: 'Answer the four questions first.'}));
 }
 
 function renderDay(n) {
@@ -429,7 +457,11 @@ const ACTIVITIES = {2: day2, 3: day3, 4: day4, 5: day5, 6: day6, 7: day7};
 /* ---------- the report ---------- */
 function renderReport() {
   const [two, four, five, six, seven] = [2, 4, 5, 6, 7].map(record);
-  const own = {sentence: '', ...store.get('report')};
+  const own = {sentence: '', text: '', ...store.get('report')};
+  const keep = patch => store.set('report', {...store.get('report'), ...patch});
+  const draftBox = node('div', {class: 'report-actions draft-tools'});
+  const talks = store.get('talk') || {};
+  const asks = [1, 2, 3, 4, 5, 6, 7].map(n => [n, ((talks[n] || {}).said || []).filter(t => t.a)]).filter(([, said]) => said.length);
   const blank = day => node('p', {class: 'blank-line'}, `Left blank. Day ${day} fills this.`);
   const list = (items, day, tag = 'ul') => items.length ? node(tag, null, items.map(i => node('li', null, i))) : blank(day);
   const section = (title, ...body) => [node('h3', null, title), ...body];
@@ -442,7 +474,9 @@ function renderReport() {
     node('h2', null, 'Seven days on 2026'),
     strip,
     node('label', {class: 'sr', for: 'sentence'}, '2026 in one sentence'),
-    node('input', {id: 'sentence', type: 'text', maxlength: 300, autocomplete: 'off', placeholder: '2026 in one sentence', value: own.sentence, oninput: e => store.set('report', {sentence: e.target.value})}),
+    node('input', {id: 'sentence', type: 'text', maxlength: 300, autocomplete: 'off', placeholder: '2026 in one sentence', value: own.sentence, oninput: e => keep({sentence: e.target.value})}),
+    own.text ? reportText(own, keep) : null,
+    draftBox,
     node('div', {class: 'two'},
       node('div', null, section('Top gains', list(top('gain', 'topGain'), 2))),
       node('div', null, section('Top costs', list(top('cost', 'topCost'), 2)))),
@@ -460,6 +494,43 @@ function renderReport() {
     }) : blank(6)),
     section('Not doing in 2027', list(lines(six.notdoing), 6)),
     section('Beyond 2027', five.regret ? node('p', null, `At 80, I would regret not ${five.regret.replace(/^at 80,? i would regret not\s*/i, '')}`) : blank(5)),
+    asks.length ? section('Questions and my answers', asks.map(([n, said]) => [node('h4', null, `Day ${n}, ${CHAT_DAYS[n - 1]}`), said.map(t => node('div', {class: 'qa'}, node('p', {class: 'q'}, t.q), node('p', null, t.a)))])) : null,
     section('Reviews', node('ul', null, node('li', null, '31 January 2027, 15 minutes'), node('li', null, '27 June 2027, 45 minutes')))
-  ].flat(Infinity));
+  ].flat(Infinity).filter(Boolean));
+  if (gemini.on && !GUEST) reportDraftTools(draftBox, own, keep);
+}
+
+// the report text: your own words, kept as paragraphs; edit them in place
+function reportText(own, keep) {
+  const wrap = node('div', {class: 'report-text'});
+  const show = () => {
+    wrap.replaceChildren(...own.text.split('\n\n').filter(Boolean).map(t => node('p', null, t)),
+      node('div', {class: 'report-actions'}, button('Edit this text', edit, 'pill small quiet')));
+  };
+  const edit = () => {
+    const area = node('textarea', {rows: 14, maxlength: 12000, 'aria-label': 'Report text', value: own.text});
+    area.oninput = () => { own.text = area.value; keep({text: area.value}); };
+    wrap.replaceChildren(area, node('div', {class: 'report-actions'}, button('Done', () => { own.text = area.value.trim(); keep({text: own.text}); own.text ? show() : renderReport(); }, 'pill small')));
+    area.focus();
+  };
+  show();
+  return wrap;
+}
+
+// Gemini writes a draft from the whole week. It is shown first and only kept if you say so.
+function reportDraftTools(box, own, keep) {
+  const note = node('p', {class: 'muted caption', role: 'status'});
+  const ask = button(own.text ? 'Draft again with Gemini' : 'Draft my report with Gemini', async () => {
+    ask.disabled = true; note.className = 'muted caption'; note.textContent = 'Reading all seven days and your answers…';
+    preview.replaceChildren();
+    try {
+      const draft = await draftReport({gemini, get: id => store.get(id)});
+      note.textContent = own.text || own.sentence ? 'Here is a draft. Keeping it replaces your sentence and text above.' : 'Here is a draft. Nothing is saved until you keep it.';
+      preview.replaceChildren(node('p', null, node('strong', null, draft.sentence)), ...draft.text.split('\n\n').map(t => node('p', null, t)),
+        node('div', {class: 'row'}, button('Keep this draft', () => { keep(draft); renderReport(); }, 'pill primary small'), button('Discard', () => { preview.replaceChildren(); note.textContent = ''; }, 'pill small quiet')));
+    } catch (error) { note.className = 'msg problem'; note.textContent = error.message; }
+    ask.disabled = false;
+  }, 'pill small');
+  const preview = node('div', {class: 'draft-preview'});
+  box.replaceChildren(ask, note, preview);
 }
