@@ -63,7 +63,7 @@ function keyForm({form, input, reveal, msg, button, label, check, next}) {
   return () => { input.value = ''; hide(); reset(); };
 }
 
-function bindSetup({store, lenses, gemini}) {
+function bindSetup({store, lenses, gemini, backup}) {
   const leave = [
     keyForm({
       form: $('savingForm'), input: $('token'), reveal: $('reveal'), msg: $('tokenMsg'), button: $('check'), label: 'Check and save',
@@ -89,6 +89,11 @@ function bindSetup({store, lenses, gemini}) {
       form: $('aiForm'), input: $('aiKey'), reveal: $('aiReveal'), msg: $('aiMsg'), button: $('aiCheck'), label: 'Test the key',
       async check(value) { await gemini.connect(value, $('aiModel').value); return `Gemini answers. Model: ${gemini.model}.`; },
       next: () => { location.hash = '#setup/passphrase'; }
+    }),
+    keyForm({
+      form: $('orForm'), input: $('orKey'), reveal: $('orReveal'), msg: $('orMsg'), button: $('orCheck'), label: 'Test the backup',
+      async check(value) { await backup.connect(value, $('orModel').value); return `OpenRouter answers. Model: ${backup.model}.`; },
+      next: () => { location.hash = '#setup/passphrase'; }
     })
   ];
   $('skipAi').onclick = () => { gemini.setOn(false); location.hash = '#setup/passphrase'; };
@@ -97,7 +102,7 @@ function bindSetup({store, lenses, gemini}) {
     enter(step) {
       showSetupStep(step);
       leave.forEach(reset => reset());
-      $('aiModel').value = gemini.model;
+      $('aiModel').value = gemini.model; $('orModel').value = backup.model;
       $('lensList').replaceChildren(...lenses.names.map(name => el('li', '', name)));
     },
     leave: () => leave.forEach(reset => reset())
@@ -105,7 +110,7 @@ function bindSetup({store, lenses, gemini}) {
 }
 
 /* ---------- settings: what is connected, and forgetting it ---------- */
-function bindConnections({store, lenses, gemini, refresh, close}) {
+function bindConnections({store, lenses, gemini, backup, refresh, close}) {
   const ask = $('forgetAsk');
   function render() {
     $('savingState').textContent = store.connected ? `Connected to ${store.owner}/${DATA_REPO}.` : 'Not connected. Entries stay in this browser.';
@@ -130,7 +135,7 @@ function bindConnections({store, lenses, gemini, refresh, close}) {
   };
   $('forgetNo').onclick = () => { ask.hidden = true; $('forget').hidden = false; $('forget').focus(); };
   $('forgetYes').onclick = () => {
-    store.forget(); lenses.forget(); gemini.forget(); vault.removeItem('journal:talk');
+    store.forget(); lenses.forget(); gemini.forget(); backup.forget(); vault.removeItem('journal:talk');
     refresh(); render();
     $('forgetDone').textContent = 'Keys forgotten. To revoke them completely, delete them on GitHub and in AI Studio.';
   };

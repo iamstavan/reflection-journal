@@ -38,7 +38,8 @@ const store = createStore({
   onConflict: (id, mine, theirs) => askConflict(id, theirs)
 });
 const lenses = createLenses({storage: vault});
-const gemini = createGemini({storage: vault});
+const backup = createBackup({storage: vault});
+const gemini = createGemini({storage: vault, backup});
 
 const monthId = i => '2026-' + String(i + 1).padStart(2, '0');
 // energy belongs to the day you are on, and stays on this device
@@ -485,7 +486,7 @@ function bindSettings() {
     dialog.classList.add('closing');
     setTimeout(() => { dialog.classList.remove('closing'); dialog.close(); }, 150);
   };
-  const connections = bindConnections({store, lenses, gemini, refresh, close});
+  const connections = bindConnections({store, lenses, gemini, backup, refresh, close});
   $('openSettings').onclick = () => { connections(); dialog.showModal(); };
   $('closeSettings').onclick = close;
   dialog.addEventListener('cancel', e => { e.preventDefault(); close(); });
@@ -544,7 +545,7 @@ buildStops(); buildDay1(); bindArrival(); bindEntry(); bindSettings(); bindKeybo
 $('dcOpen').addEventListener('click', e => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); walkIn(); });
 $('print').onclick = () => print();
 askConflict = bindConflicts({store});
-setup = bindSetup({store, lenses, gemini});
+setup = bindSetup({store, lenses, gemini, backup});
 applyMotion();
 renderSaved(store.status);
 // first time on this device: the walkthrough

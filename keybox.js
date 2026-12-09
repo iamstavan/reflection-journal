@@ -2,7 +2,7 @@
 // Your keys, sealed with a passphrase, so a new browser needs one passphrase instead of three keys.
 // The sealed file (keys.json) is public. Only the passphrase protects what is inside it.
 
-const KEYBOX_KEYS = ['journal:github', 'journal:lenses', 'journal:gemini'];
+const KEYBOX_KEYS = ['journal:github', 'journal:lenses', 'journal:gemini', 'journal:backup'];
 const KEYBOX_ITER = 600000;
 const KEYBOX_MIN = 14;
 

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- This page holds your keys: no outside scripts, and it may only talk to GitHub and Gemini. -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://generativelanguage.googleapis.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'self' https://api.github.com https://generativelanguage.googleapis.com https://openrouter.ai; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
 <title>Seven days on 2026</title>
 <link rel="preload" href="fonts/InstrumentSerif-Regular.woff2" as="font" type="font/woff2" crossorigin>
@@ -17,6 +17,7 @@
 <script src="lenses.js" defer></script>
 <script src="keybox.js" defer></script>
 <script src="keybox-ui.js" defer></script>
+<script src="backup.js" defer></script>
 <script src="gemini.js" defer></script>
 <script src="chat.js" defer></script>
 <script src="setup.js" defer></script>
@@ -263,6 +264,27 @@
         </span>
       </div>
     </form>
+    <form id="orForm" data-step="gemini" novalidate hidden>
+      <h2>A backup for Gemini (optional)</h2>
+      <p>When every Gemini model fails, your text goes to OpenRouter instead. It is asked to use only providers that neither keep nor train on it. Without a key here, you just get an error.</p>
+      <ol class="how">
+        <li>Create an account at <a href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">openrouter.ai</a> and make a key.</li>
+        <li>In your OpenRouter privacy settings, turn off training on your data.</li>
+        <li>Paste the key below. A free model name is filled in; change it if that one is gone.</li>
+      </ol>
+      <label for="orKey">OpenRouter key</label>
+      <div class="field-row">
+        <input id="orKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-or-…" aria-describedby="orMsg">
+        <button type="button" id="orReveal" class="pill quiet small" aria-pressed="false">Show</button>
+      </div>
+      <p id="orMsg" class="msg" role="status"></p>
+      <label for="orModel">Model</label>
+      <input id="orModel" type="text" autocomplete="off" spellcheck="false">
+      <div class="row between">
+        <span></span>
+        <button type="submit" id="orCheck" class="pill primary">Test the backup</button>
+      </div>
+    </form>
     <form id="keyForm" data-step="passphrase" novalidate hidden>
       <h2>Choose a passphrase</h2>
       <p>Your three keys are sealed with it into a file called <code>keys.json</code>. Next time, on this or any device, you type the passphrase instead of pasting keys again.</p>
@@ -319,7 +341,7 @@
   <label class="switch"><span>Gemini help<small id="aiState"></small></span><input type="checkbox" id="ai" role="switch"></label>
   <label for="model">Gemini model</label>
   <input id="model" type="text" autocomplete="off" spellcheck="false">
-  <label for="backup">Backup model, used when the first is busy</label>
+  <label for="backup">Second Gemini model, used when the first is busy</label>
   <input id="backup" type="text" autocomplete="off" spellcheck="false">
   </div>
   <div class="connections">
