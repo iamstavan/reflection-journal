@@ -23,6 +23,8 @@ function createGemini({storage, fetchFn = (...a) => fetch(...a)}) {
     if (res.status === 404) throw new Error(`Gemini has no model called “${model}”. Check the model name.`);
     if (res.status === 429) throw new Error('Gemini’s limit is reached. Check your credits and spend cap in AI Studio.');
     if (res.status >= 500) throw new Error('Gemini is busy. Try again in a moment.');
+    const why = ((await res.json().catch(() => ({}))).error || {}).message || '';
+    if (res.status === 400 && body && why && !/api key/i.test(why)) throw new Error(`Gemini refused the request: ${why.slice(0, 200)}`);
     throw new Error('Gemini did not accept this key. Check that all of it was copied and that its restrictions allow this website.');
   }
 
@@ -60,6 +62,18 @@ function createGemini({storage, fetchFn = (...a) => fetch(...a)}) {
       const title = text.trim().split('\n')[0].replace(/^["'“]+|["'”.]+$/g, '').slice(0, 120);
       if (!title) throw new Error('Gemini gave no title. Type your own.');
       return title;
+    },
+
+    // an answer in a fixed shape, for the lens questions and the draft
+    async json(system, text, schema) {
+      const answer = await call(read().key, this.model, ':generateContent', {
+        systemInstruction: {parts: [{text: system}]},
+        contents: [{role: 'user', parts: [{text}]}],
+        generationConfig: {responseMimeType: 'application/json', responseSchema: schema}
+      });
+      const parts = (((answer.candidates || [])[0] || {}).content || {}).parts || [];
+      try { return JSON.parse(parts.filter(p => !p.thought).map(p => p.text || '').join('')) || {}; }
+      catch { throw new Error('Gemini’s answer could not be read.'); }
     },
 
     forget() { storage.removeItem(KEY_GEMINI); }

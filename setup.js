@@ -6,7 +6,7 @@ const SETUP_HEADS = {
   welcome: ['Welcome', 'Seven days on 2026', 'A private journal of your year. Setting it up takes about ten minutes, once on each device.'],
   saving: ['Setup · step 2 of 4', 'A home for your journal', 'Your entries go to a private GitHub repository that only you can open.'],
   lenses: ['Setup · step 3 of 4', 'Your lenses', 'The questions come from your own lens-skills repository, read when needed.'],
-  gemini: ['Setup · step 4 of 4', 'A helper, if you want one', 'Gemini can suggest titles. The journal works fully without it.']
+  gemini: ['Setup · step 4 of 4', 'A helper, if you want one', 'Gemini can suggest titles, ask lens questions and draft your day. The journal works fully without it.']
 };
 
 function showSetupStep(step) {
@@ -111,7 +111,7 @@ function bindConnections({store, lenses, gemini, refresh, close}) {
     $('lensState').textContent = lenses.names.length ? `${lenses.names.length} lenses ready.` : 'Not loaded.';
     $('ai').checked = gemini.on;
     $('ai').disabled = !gemini.hasKey;
-    $('aiState').textContent = gemini.hasKey ? 'Suggests month titles. Sends only that month’s notes and weather.' : 'Add a Gemini key in setup to use it.';
+    $('aiState').textContent = gemini.hasKey ? 'Month titles use that month’s notes and weather. Lens questions and drafts use today’s page, your replies and earlier days.' : 'Add a Gemini key in setup to use it.';
     $('model').value = gemini.model;
     ask.hidden = true;
     $('forget').hidden = !(store.connected || lenses.names.length || gemini.hasKey);
@@ -128,7 +128,7 @@ function bindConnections({store, lenses, gemini, refresh, close}) {
   };
   $('forgetNo').onclick = () => { ask.hidden = true; $('forget').hidden = false; $('forget').focus(); };
   $('forgetYes').onclick = () => {
-    store.forget(); lenses.forget(); gemini.forget();
+    store.forget(); lenses.forget(); gemini.forget(); vault.removeItem('journal:talk');
     refresh(); render();
     $('forgetDone').textContent = 'Keys forgotten. To revoke them completely, delete them on GitHub and in AI Studio.';
   };

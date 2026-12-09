@@ -9,6 +9,7 @@ const {github: ghAsk, fromBase64: unpack, SaveError: Problem} = typeof require =
 
 function createLenses({storage, fetchFn = (...a) => fetch(...a)}) {
   const read = () => { try { return JSON.parse(storage.getItem(KEY_LENSES)); } catch { return null; } };
+  let loaded = null;                   // the lens text, in memory only until the page is closed
 
   async function list(token) {
     const ask = path => ghAsk(fetchFn, token, path);
@@ -19,15 +20,15 @@ function createLenses({storage, fetchFn = (...a) => fetch(...a)}) {
     if (!tree.ok) throw new Problem('auth', `This token cannot read ${LENS_REPO}. Edit it, select that repository and set Contents to “Read-only”.`);
     const files = (await tree.json()).tree.filter(f => f.type === 'blob' && /(^|\/)SKILL\.md$/.test(f.path));
     if (!files.length) throw new Problem('problem', `No SKILL.md files were found in ${LENS_REPO}.`);
-    const names = [];
+    const skills = [];
     for (const file of files) {
       const blob = await ask(`${base}/blobs/${file.sha}`);
       if (!blob.ok) throw new Problem('problem', `${file.path} could not be read.`);
       const text = unpack((await blob.json()).content);
       const named = text.match(/^name:\s*["']?([^"'\r\n]+)/m);
-      names.push((named ? named[1] : file.path.split('/').slice(-2)[0]).trim());
+      skills.push({name: (named ? named[1] : file.path.split('/').slice(-2)[0]).trim(), text});
     }
-    return names.sort();
+    return skills.sort((a, b) => a.name.localeCompare(b.name));
   }
 
   return {
@@ -36,11 +37,18 @@ function createLenses({storage, fetchFn = (...a) => fetch(...a)}) {
       const token = String(pasted || '').trim();
       if (!token) throw new Problem('auth', 'Paste your second token first.');
       if (!token.startsWith('github_pat_')) throw new Problem('auth', 'That is not a fine-grained token. It starts with github_pat_.');
-      const names = await list(token);
+      loaded = await list(token);
+      const names = loaded.map(s => s.name);
       storage.setItem(KEY_LENSES, JSON.stringify({token, names}));
       return names;
     },
-    forget() { storage.removeItem(KEY_LENSES); }
+    // read afresh on each visit, so changes in the repository apply
+    async texts() {
+      const saved = read();
+      if (!saved) throw new Problem('auth', 'Load your lenses in setup first.');
+      return loaded || (loaded = await list(saved.token));
+    },
+    forget() { loaded = null; storage.removeItem(KEY_LENSES); }
   };
 }
 

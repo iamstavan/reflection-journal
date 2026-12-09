@@ -3,7 +3,6 @@
 // Everything a person typed is put on screen as text, never as markup.
 
 const AREAS = ['Health', 'Relationships', 'Work', 'Money', 'Learning', 'Rest and play', 'Home and place'];
-const QUESTIONS = ['What did a good week look like?', 'What did you worry about most?', 'What did you want more of?', 'How did you spend a free evening?'];
 const INTROS = [
   '',
   'Moments from your year, one at a time: was each a gain, a cost, or both?',
@@ -62,43 +61,93 @@ function bullets(id, label, value, oninput, rows = 4) {
 }
 
 /* ---------- lens questions: after the activity, before your five lines ---------- */
-// The real chat is a later build step. window.SAMPLE_LENS is set only by the screens page,
-// to show how it will go: one question, your answer, the next, then a draft you can correct.
-const talks = {};
+// The conversation stays on this device. Only the five lines you keep become the day's record.
+const KEY_TALK = 'journal:talk';
+const replies = {}, busy = {}, trouble = {}, notes = {};
+const allTalks = () => { try { return JSON.parse(vault.getItem(KEY_TALK)) || {}; } catch { return {}; } };
+const talkFor = day => ({said: [], current: null, dropped: [], over: false, ...allTalks()[day]});
+const saveTalk = (day, talk) => vault.setItem(KEY_TALK, JSON.stringify({...allTalks(), [day]: talk}));
+const lensHost = day => day === 1 ? $('lens1') : dayNumber === day ? $('dayMain').querySelector('.lens') : null;
+const showLens = day => { const host = lensHost(day); if (host) renderLens(host, day); };
+const asked = turn => turn.kind === 'listen' ? turn.reply : `As per the lens '${turn.lens}' from the '${turn.skill}' skill: ${turn.question}`;
+const contextFor = day => lensContext(day, id => store.get(id), data.energy);
+
+async function askNext(day) {
+  busy[day] = 'Reading what you wrote…'; trouble[day] = notes[day] = ''; showLens(day);
+  const talk = talkFor(day);
+  try {
+    const turn = await nextTurn({gemini, skills: await lenses.texts(), context: contextFor(day), said: talk.said, dropped: talk.dropped});
+    if (turn.kind === 'done') talk.over = true; else talk.current = turn;
+    saveTalk(day, talk);
+  } catch (error) { trouble[day] = error.message; }
+  busy[day] = ''; showLens(day);
+  const host = lensHost(day), next = host && host.querySelector('textarea');
+  if (next && document.activeElement === document.body) next.focus({preventScroll: true});
+}
+
+function answerLens(day, answer) {
+  const talk = talkFor(day), turn = talk.current;
+  talk.said.push({q: asked(turn), a: answer, listen: turn.kind === 'listen'});
+  if (!answer && turn.lens) talk.dropped.push(turn.lens);
+  talk.current = null; replies[day] = '';
+  if (talk.said.length >= TALK_MAX) talk.over = true;
+  saveTalk(day, talk);
+  if (talk.over) showLens(day); else askNext(day);
+}
+
+function stopLens(day) {
+  const talk = talkFor(day);
+  talk.current = null; talk.over = true; saveTalk(day, talk); showLens(day);
+}
+
+async function draftSummary(day) {
+  const untouched = () => { const area = $('summary'); return dayNumber === day && area && !area.value.trim() ? area : null; };
+  const kept = 'You have already written your lines, so they are left as they are.';
+  if (!untouched()) { notes[day] = kept; showLens(day); return; }
+  busy[day] = 'Drafting…'; trouble[day] = notes[day] = ''; showLens(day);
+  try {
+    const lines = await draftLines({gemini, context: contextFor(day), said: talkFor(day).said});
+    const area = untouched();                       // you may have started typing while it worked
+    if (area) { area.value = lines; dayRec.summary = lines; commit(); notes[day] = 'Drafted below. Change anything before you finish the day.'; }
+    else notes[day] = kept;
+  } catch (error) { trouble[day] = error.message; }
+  busy[day] = ''; showLens(day);
+}
+
 function renderLens(host, day) {
-  const sample = window.SAMPLE_LENS;
-  const head = [node('h2', null, 'Questions to think with')];
-  if (!sample) {
-    host.replaceChildren(...head, node('p', {class: 'muted'}, gemini.on || GUEST ? 'After the activity, one question at a time will appear here. This part is not connected yet.' : 'Gemini is off, so there are no questions. Everything else works.'));
-    return;
-  }
-  const talk = talks[day] || (talks[day] = {said: [], at: 0});
-  const ask = q => `As per the lens '${q.lens}' from the '${q.skill}' skill: ${q.question}`;
-  const current = sample.questions[talk.at];
-  let reply = '';
-  const move = answer => {
-    talk.said.push({q: ask(current), a: answer});
-    talk.at++;
-    renderLens(host, day);
-    const next = host.querySelector('textarea, button'); if (next) next.focus({preventScroll: true});
-  };
-  const draft = () => {
-    const area = $('summary');
-    if (area && !area.value.trim()) { area.value = sample.draft; area.dispatchEvent(new Event('input')); talk.note = 'Drafted below. Change anything before you finish the day.'; }
-    else talk.note = 'You have already written your lines, so they are left as they are.';
-    renderLens(host, day);
-  };
-  host.replaceChildren(...head,
-    node('p', {class: 'muted'}, 'One at a time, at most four. Skip any of them.'),
-    ...talk.said.flatMap(s => [node('p', {class: 'bubble'}, s.q), s.a ? node('p', {class: 'bubble mine'}, s.a) : node('p', {class: 'muted caption'}, 'Skipped. This lens will not come back.')]),
-    ...(current ? [
-      node('p', {class: 'bubble'}, ask(current)),
-      node('textarea', {id: 'reply' + day, 'aria-label': 'Your answer', placeholder: 'Answer in your own words', oninput: e => { reply = e.target.value; }}),
-      node('div', {class: 'row between'}, button('Not this lens', () => move(''), 'pill small quiet'), button('Send', () => { if (reply.trim()) move(reply.trim()); }))
-    ] : [
-      day > 1 ? node('div', {class: 'row'}, button('Draft my five lines', draft)) : node('p', {class: 'muted'}, 'That is all for today.'),
-      talk.note && node('p', {class: 'muted caption', role: 'status'}, talk.note)
-    ]).filter(Boolean));
+  const head = node('h2', null, 'Questions to think with');
+  const off = GUEST ? 'Lens questions are off in the guest demo.'
+    : !gemini.on ? 'Gemini is off, so there are no questions. Everything else works.'
+    : !lenses.names.length ? 'Load your lenses in setup to get questions.' : '';
+  if (off) { host.replaceChildren(head, node('p', {class: 'muted'}, off)); return; }
+
+  const talk = talkFor(day), turn = talk.current, started = talk.said.length || turn || talk.over;
+  const parts = [head,
+    node('p', {class: 'muted'}, 'One at a time, at most four, drawn from your day and the days before.'),
+    talk.said.map(s => [node('p', {class: 'bubble'}, s.q), s.a ? node('p', {class: 'bubble mine'}, s.a) : node('p', {class: 'muted caption'}, 'Skipped. This lens will not come back.')])];
+
+  if (busy[day]) parts.push(node('p', {class: 'muted', role: 'status'}, busy[day]));
+  else if (trouble[day]) parts.push(node('p', {class: 'msg problem', role: 'status'}, trouble[day]),
+    node('div', {class: 'row'}, button('Try again', () => { trouble[day] = ''; if (talk.over) draftSummary(day); else askNext(day); })));
+  else if (turn) parts.push(
+    node('p', {class: 'bubble'}, asked(turn)),
+    node('textarea', {'data-k': 'reply' + day, 'aria-label': 'Your answer', placeholder: 'Answer in your own words', maxlength: 2000, value: replies[day] || '', oninput: e => { replies[day] = e.target.value; }}),
+    node('div', {class: 'row between'},
+      node('span', {class: 'row tight'},
+        turn.kind === 'question' && button('Not this lens', () => answerLens(day, ''), 'pill small quiet'),
+        button('Stop here', () => stopLens(day), 'pill small quiet')),
+      button('Send', () => { const text = (replies[day] || '').trim(); if (text) answerLens(day, text); })));
+  else if (!talk.over) parts.push(
+    node('div', {class: 'row'}, button(started ? 'Next question' : 'Ask me a question', () => askNext(day))));
+  else parts.push(day > 1 ? node('div', {class: 'row'}, button('Draft my five lines', () => draftSummary(day))) : node('p', {class: 'muted'}, 'That is all for today.'));
+
+  if (notes[day]) parts.push(node('p', {class: 'muted caption', role: 'status'}, notes[day]));
+  // so you can see exactly what leaves this browser
+  const sent = node('pre');
+  parts.push(node('details', {class: 'sent', ontoggle: () => { sent.textContent = contextFor(day); }},
+    node('summary', null, 'What Gemini receives'), sent,
+    node('p', {class: 'muted caption'}, 'Also your lens files and your replies here. Money figures from day 6 are left out.')));
+  host.replaceChildren(...parts.flat(Infinity).filter(Boolean));
 }
 
 /* ---------- the shell around a day ---------- */
@@ -118,7 +167,7 @@ const change = () => { commit(); redraw(); };
 function summaryCard() {
   return node('article', {class: 'card summary extra'},
     node('h2', null, 'Your day in five lines'),
-    node('p', {class: 'muted'}, 'Write them yourself. Drafting with Gemini is not connected yet.'),
+    node('p', {class: 'muted'}, 'Write them yourself, or correct a draft from Gemini. Nothing is replaced once you have typed.'),
     bullets('summary', 'Up to five lines', dayRec.summary, v => { dayRec.summary = v.split('\n').slice(0, 5).join('\n'); commit(); }, 5));
 }
 function finishRow() {
@@ -205,7 +254,6 @@ function day2(r) {
 }
 
 /* ---------- day 3: battery ---------- */
-const LEVELS = ['Drains a lot', 'Drains', 'Drains a little', 'Neither', 'Charges a little', 'Charges', 'Charges a lot'];
 function day3(r) {
   const gauges = node('div', {class: 'gauges'});
   const drawGauges = () => gauges.replaceChildren(...AREAS.map(a => {
@@ -316,7 +364,7 @@ function day6(r) {
         node('div', {class: 'bar', 'aria-hidden': 'true'}, node('span', {style: `width:${o.tokens}%`}))))),
     r.options.length > 0 && node('article', {class: 'card extra'},
       node('h2', null, 'Check against money'),
-      node('p', {class: 'muted'}, 'Round monthly figures are enough. Never account numbers. You will be asked before any figure goes to Gemini.'),
+      node('p', {class: 'muted'}, 'Round monthly figures are enough. Never account numbers. These figures are never sent to Gemini.'),
       field('spare', 'What you can spare each month', r.spare, v => { r.spare = v; commit(); total(); }, {type: 'number', min: 0}),
       r.options.filter(o => o.tokens).map((o, i) => field('cost' + i, `Monthly cost of ${o.name}`, o.cost, v => { o.cost = v; commit(); total(); }, {type: 'number', min: 0})),
       moneyTotal),

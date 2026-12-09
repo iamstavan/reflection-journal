@@ -87,7 +87,7 @@ function refresh() {
   readData();
   $('suggest').hidden = !gemini.on;
   if (!$('view-home').hidden) { renderSkies(); renderDayCard(); }
-  else if (!$('view-day1').hidden) renderDay1(true);
+  else if (!$('view-day1').hidden) { renderDay1(true); showLens(1); }
   else if (!$('view-day').hidden) renderDay(currentDay);
   else if (!$('view-report').hidden) renderReport();
   paintSkies();
