@@ -523,7 +523,7 @@ function route(moveFocus) {
   if (name === 'day') { currentDay = later; renderEnergy(); renderDay(later); }
   if (name === 'report') renderReport();
   if (name === 'setup') setup.enter(step); else setup.leave();
-  $('saved').parentElement.hidden = !['day1', 'day', 'report'].includes(name);
+  $('saved').parentElement.hidden = !(['day1', 'day', 'report'].includes(name) || (name === 'home' && !GUEST && !store.connected));
   paintSkies(); syncSound();
   const view = $('view-' + name);
   replay(view, 'entering');
@@ -542,7 +542,8 @@ setup = bindSetup({store, lenses, gemini});
 applyMotion();
 renderSaved(store.status);
 // first time on this device: the walkthrough
-if (!GUEST && !location.hash && !store.connected && !store.ids().length) history.replaceState(null, '', '#welcome');
+// ask the browser not to clear the keys and entries when it is short of space
+if (!GUEST && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 route(false);
 store.sync();
 addEventListener('hashchange', () => { store.flush(); arrived = false; route(true); });
