@@ -544,6 +544,8 @@ renderSaved(store.status);
 // first time on this device: the walkthrough
 // ask the browser not to clear the keys and entries when it is short of space
 if (!GUEST && navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+// opening the site never lands on setup: a remembered address like #setup/saving goes home
+if (/^#(welcome|setup\/)/.test(location.hash)) history.replaceState(null, '', location.pathname);
 route(false);
 store.sync();
 addEventListener('hashchange', () => { store.flush(); arrived = false; route(true); });
