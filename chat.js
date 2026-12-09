@@ -77,7 +77,8 @@ async function nextTurn({gemini, skills, context, said, dropped}) {
     'You are the quiet questioner in a private reflection journal. This is not therapy.',
     'Choose the next lens from the skill files below, based on what this person wrote today, how they just replied, their energy, and what they wrote on earlier days. The strongest fit goes first.',
     'Ask exactly one question. Build it on one particular thing they wrote, quoting or naming it, and let it follow from their last reply. Where an earlier day connects or contradicts, say so. Make it fresh and concrete, never generic. Invent nothing.',
-    'The question must make sense on its own, with no explanation around it. Say what you mean in plain words: name the thing they wrote and the day or month it came from. Never mention the lens, the skill, a framework or any method, and use no jargon from the skill files. They only see the question.',
+    'Keep it short: one sentence, under 30 words, with one idea only. Never join several observations with "yet", "but" or dashes. Do not assume the answer: never write that one thing is "crowding out", "hiding" or "causing" another, and do not tell them what they feel or forget. Ask whether and how, in a way they can answer honestly with "no".',
+    'The question must make sense on its own, with no explanation around it. Say what you mean in plain words: name the thing they wrote and the day or month it came from. Do not put the lens, the skill or any method in the question text; the screen shows the lens name beside it. Use no jargon from the skill files.',
     'Match the tone to their energy and the weather of what they wrote: lighter and slower when it is low or stormy.',
     'Never tell them what to want, never flatter, never diagnose, give no advice.',
     'If their words show a hard day, use kind "listen": two plain sentences in "reply" that show you heard, with no lens and no advice.',
@@ -105,7 +106,7 @@ async function nextTurn({gemini, skills, context, said, dropped}) {
     else if (listening) why = 'You are listening now, so use "listen".';
     else if (!skill) why = `"skill" must be one of: ${skills.map(s => s.name).join(', ')}.`;
     else if (dropped.some(d => bare(d) === bare(lens))) why = 'That lens was set aside. Pick another.';
-    else if (/\b(lens(es)?|skills?)\b/i.test(question)) why = 'Do not mention the lens or the skill. Ask the question in plain words.';
+    else if (/\b(lens(es)?|skills?)\b/i.test(question)) why = 'Do not put the word lens or skill in the question. The screen shows the lens name beside it.';
     else if (question.length > 600) why = 'The question was too long. Keep it under 600 characters.';
     else if ((question.match(/\?/g) || []).length !== 1) why = 'Ask exactly one question, with one question mark.';
     else return {kind: 'question', skill: skill.name, lens, question};

@@ -158,17 +158,21 @@ function paintBusy(day) {
   slot.className = 'caption ' + (trouble[day] && !busy[day] ? 'msg problem' : 'muted');
 }
 
+// the lens as the file names it; a skill name falls back to plain words
+const lensLabel = name => String(name || '').replace(/^lens[- ]/i, '').replace(/-/g, ' ').trim().replace(/^./, c => c.toUpperCase());
+const lensTag = name => name ? node('p', {class: 'muted caption lens-tag'}, 'Lens: ' + lensLabel(name)) : null;
+
 function renderLens(host, day) {
   const talk = talkFor(day), turn = talk.current;
   const parts = [node('h2', null, 'Questions to think with'),
     node('p', {class: 'muted'}, 'Four questions, one at a time. Each builds on what you wrote and answered, today and on the days before.'),
-    talk.said.map(s => [node('p', {class: 'bubble'}, s.q), s.a ? node('p', {class: 'bubble mine'}, s.a) : node('p', {class: 'muted caption'}, 'Set aside.')])];
+    talk.said.map(s => [lensTag(s.lens), node('p', {class: 'bubble'}, s.q), s.a ? node('p', {class: 'bubble mine'}, s.a) : node('p', {class: 'muted caption'}, 'Set aside.')])];
 
   if (busy[day]) parts.push(loader(busy[day]));
   else if (trouble[day]) parts.push(node('p', {class: 'msg problem', role: 'status'}, trouble[day]),
     node('div', {class: 'row'}, button('Try again', () => { trouble[day] = ''; askNext(day); }), button('Skip the questions', () => skipTalk(day), 'pill small quiet')));
   else if (turn) parts.push(
-    node('p', {class: 'bubble'}, asked(turn)),
+    turn.kind === 'question' && lensTag(turn.lens), node('p', {class: 'bubble'}, asked(turn)),
     node('textarea', {'data-k': 'reply' + day, 'aria-label': 'Your answer', placeholder: 'Answer in your own words', maxlength: 2000, value: replies[day] || '', oninput: e => { replies[day] = e.target.value; }}),
     node('div', {class: 'row between'},
       node('span', {class: 'row tight'}, turn.kind === 'question' && button('Ask something else', () => answerLens(day, ''), 'pill small quiet')),
@@ -507,7 +511,7 @@ function renderReport() {
     }) : blank(6)),
     section('Not doing in 2027', list(lines(six.notdoing), 6)),
     section('Beyond 2027', five.regret ? node('p', null, `At 80, I would regret not ${five.regret.replace(/^at 80,? i would regret not\s*/i, '')}`) : blank(5)),
-    asks.length ? section('Questions and my answers', asks.map(([n, said]) => [node('h4', null, `Day ${n}, ${CHAT_DAYS[n - 1]}`), said.map(t => node('div', {class: 'qa'}, node('p', {class: 'q'}, t.q), node('p', null, t.a)))])) : null,
+    asks.length ? section('Questions and my answers', asks.map(([n, said]) => [node('h4', null, `Day ${n}, ${CHAT_DAYS[n - 1]}`), said.map(t => node('div', {class: 'qa'}, node('p', {class: 'q'}, (t.lens ? `[${lensLabel(t.lens)}] ` : '') + t.q), node('p', null, t.a)))])) : null,
     section('Reviews', node('ul', null, node('li', null, '31 January 2027, 15 minutes'), node('li', null, '27 June 2027, 45 minutes')))
   ].flat(Infinity).filter(Boolean));
   if (gemini.on && !GUEST) reportDraftTools(draftBox, own, keep);
