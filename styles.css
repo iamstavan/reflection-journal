@@ -390,3 +390,24 @@ dialog.closing{animation:fall var(--t-press) var(--ease-out) both}
 .ideas{list-style:none;margin:0;padding:0}
 .ideas li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 0}
 .ideas li+li{border-top:1px solid var(--divider)}
+
+/* phones: nothing may be wider than the screen */
+.two>*,.pile{min-width:0}
+.gauges{grid-template-columns:repeat(7,minmax(0,1fr))}
+.gauge{min-width:0;overflow-wrap:break-word;hyphens:auto}
+@media (max-width:560px){
+  .two{grid-template-columns:1fr}
+  .gauges{gap:4px;margin-inline:-12px}
+  .gauge{font-size:10px;line-height:12px;letter-spacing:-.2px}
+  .months{gap:0;padding:0 8px}
+  .month{min-width:0;flex:1 1 0}
+  .months li{flex:1 1 0;min-width:0}
+  .month i{width:26px;height:26px}
+  .months.mini .month i{width:20px;height:20px}
+  .months.mini .month{min-width:0}
+  .home .months{margin-top:0}
+}
+.left-out{margin-top:12px}
+.left-out ul{list-style:none;margin:8px 0 0;padding:0}
+.left-out li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--divider)}
+.hint-finish{margin:8px 0 0;text-align:right}

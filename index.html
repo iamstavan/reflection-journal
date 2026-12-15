@@ -8,22 +8,22 @@
 <meta name="referrer" content="no-referrer">
 <title>Seven days on 2026</title>
 <link rel="preload" href="fonts/InstrumentSerif-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=20261215e">
-<script src="sky.js?v=20261215e" defer></script>
-<script src="world.js?v=20261215e" defer></script>
-<script src="ambience.js?v=20261215e" defer></script>
-<script src="store.js?v=20261215e" defer></script>
-<script src="guest.js?v=20261215e" defer></script>
-<script src="lenses.js?v=20261215e" defer></script>
-<script src="keybox.js?v=20261215e" defer></script>
-<script src="keybox-ui.js?v=20261215e" defer></script>
-<script src="meter.js?v=20261215e" defer></script>
-<script src="backup.js?v=20261215e" defer></script>
-<script src="gemini.js?v=20261215e" defer></script>
-<script src="chat.js?v=20261215e" defer></script>
-<script src="setup.js?v=20261215e" defer></script>
-<script src="days.js?v=20261215e" defer></script>
-<script src="app.js?v=20261215e" defer></script>
+<link rel="stylesheet" href="styles.css?v=20261215i">
+<script src="sky.js?v=20261215i" defer></script>
+<script src="world.js?v=20261215i" defer></script>
+<script src="ambience.js?v=20261215i" defer></script>
+<script src="store.js?v=20261215i" defer></script>
+<script src="guest.js?v=20261215i" defer></script>
+<script src="lenses.js?v=20261215i" defer></script>
+<script src="keybox.js?v=20261215i" defer></script>
+<script src="keybox-ui.js?v=20261215i" defer></script>
+<script src="meter.js?v=20261215i" defer></script>
+<script src="backup.js?v=20261215i" defer></script>
+<script src="gemini.js?v=20261215i" defer></script>
+<script src="chat.js?v=20261215i" defer></script>
+<script src="setup.js?v=20261215i" defer></script>
+<script src="days.js?v=20261215i" defer></script>
+<script src="app.js?v=20261215i" defer></script>
 </head>
 <body>
 
@@ -115,7 +115,7 @@
         <label for="headline">Title for the month</label>
         <div class="field-row">
           <input id="headline" type="text" maxlength="120" placeholder="A few words of your own" autocomplete="off">
-          <button type="button" id="suggest" class="pill quiet small">Suggest</button>
+          <button type="button" id="suggest" class="pill quiet small">Suggest a title</button>
         </div>
         <button type="button" id="useTitle" class="pill small suggestion" hidden></button>
         <p id="titleNote" class="muted caption" role="status"></p>
@@ -206,7 +206,7 @@
 
     <div data-step="welcome">
       <h2>Before you begin</h2>
-      <p>You will make two keys on GitHub: one to save your journal and one to read your lenses. A Gemini key is optional. Keys stay in this browser.</p>
+      <p>You will make two keys on GitHub: one to save your journal and one to read your lenses. A Gemini key is optional. Keys stay in this browser, and a copy sealed with your passphrase is kept in a file called keys.json on your website.</p>
       <div class="row between"><button type="button" class="pill" id="tryGuest">Try as guest</button><a class="pill primary" href="#setup/saving">Begin</a></div>
     </div>
 
@@ -294,7 +294,7 @@
     </form>
     <form id="keyForm" data-step="passphrase" novalidate hidden>
       <h2>Choose a passphrase</h2>
-      <p>Your three keys are sealed with it into a file called <code>keys.json</code>. Next time, on this or any device, you type the passphrase instead of pasting keys again.</p>
+      <p>Your keys are sealed with it into a file called <code>keys.json</code>. Next time, on this or any device, you type the passphrase instead of pasting keys again.</p>
       <p>The file is public on your website, so only the passphrase protects the keys. Use at least 14 characters, such as four unrelated words. Nobody can reset it.</p>
       <label for="kbPass">Passphrase</label>
       <div class="field-row">

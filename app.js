@@ -10,7 +10,7 @@ const DAYS = [
   ['Battery','24 Dec','Present','Show what each part of life drains or charges.','An energy map and open loops'],
   ['Then and now','25 Dec','Past','Answer the same questions as your 2023 self and your 2026 self.','3 patterns: keep, revise or retire'],
   ['Values','26 Dec','Bridge','Write about your best possible 2029, then compare your own words in pairs.','3 to 5 values'],
-  ['100 tokens','27 Dec','Future','Spend tokens across your 2027 options.','Up to 3 commitments'],
+  ['Focus for 2027','27 Dec','Future','Share 100 tokens of effort across what you want to focus on.','Up to 3 commitments'],
   ['The letter','28 Dec','Future','Write from June 2027: what got in the way, and what you will do then.','Your report']
 ];
 

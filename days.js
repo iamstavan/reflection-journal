@@ -9,7 +9,7 @@ const INTROS = [
   'Show what each part of life drains or charges right now.',
   'Answer the same questions as you were in 2023, and as you are now.',
   'Write about your best possible 2029, then compare your own words in pairs.',
-  'You have 100 tokens of time and attention for 2027. Spend them.',
+  'Spread your effort across what you want to focus on in 2027.',
   'It is June 2027 and the plan did not happen. Write what got in the way.'
 ];
 const BLANK = {
@@ -194,7 +194,7 @@ function renderLens(host, day) {
     turn.kind === 'question' && lensTag(turn.lens), node('p', {class: 'bubble'}, asked(turn)),
     node('textarea', {'data-k': 'reply' + day, 'aria-label': 'Your answer', placeholder: 'Answer in your own words', maxlength: 2000, value: replies[day] || '', oninput: e => { replies[day] = e.target.value; }}),
     node('div', {class: 'row between'},
-      node('span', {class: 'row tight'}, turn.kind === 'question' && button('Ask something else', () => answerLens(day, ''), 'pill small quiet')),
+      node('span', {class: 'row tight'}, turn.kind === 'question' && button('Skip this question', () => answerLens(day, ''), 'pill small quiet')),
       button('Send', () => { const text = (replies[day] || '').trim(); if (text) answerLens(day, text); })));
   else if (talk.over) parts.push(node('p', {class: 'muted'}, 'That is the last question for today.'), carryField(day));
   else parts.push(node('div', {class: 'row'}, button('Try again', () => askNext(day))));
@@ -230,14 +230,16 @@ const change = () => { commit(); redraw(); };
 function summaryCard() {
   return node('article', {class: 'card summary extra'},
     node('h2', null, 'Your day in five lines'),
-    node('p', {class: 'muted'}, 'Write them yourself, or correct a draft from Gemini. Nothing is replaced once you have typed.'),
+    node('p', {class: 'muted'}, !GUEST && gemini.on ? 'Write them yourself, or correct a draft from Gemini. Nothing is replaced once you have typed.' : 'Write them in your own words, one short line each.'),
     node('p', {id: 'draftNote', class: 'caption muted', role: 'status'}),
     bullets('summary', 'Up to five lines', dayRec.summary, v => { dayRec.summary = v.split('\n').slice(0, 5).join('\n'); commit(); }, 5));
 }
 function finishRow() {
-  return node('div', {class: 'finish'},
+  const waiting = !talkDone(dayNumber);
+  return node('div', null, node('div', {class: 'finish'},
     node('a', {class: 'pill', href: '#home'}, 'Back home'),
-    button(`Finish day ${dayNumber}`, () => { dayRec.done = true; commit(); store.flush(); location.hash = '#home'; }, 'pill primary', talkDone(dayNumber) ? {} : {disabled: true, title: 'Answer the four questions first.'}));
+    button(`Finish day ${dayNumber}`, () => { dayRec.done = true; commit(); store.flush(); location.hash = '#home'; }, 'pill primary', waiting ? {disabled: true, title: 'Answer the four questions first.'} : {})),
+    waiting && node('p', {class: 'muted caption hint-finish', role: 'status'}, 'To finish the day, answer the four questions above, or skip them.'));
 }
 
 function renderDay(n) {
@@ -252,8 +254,12 @@ function renderDay(n) {
 
 /* ---------- day 2: card sort ---------- */
 function moments() {
+  const seen = {};
   return data.months.flatMap((m, i) => m.note.split('\n').map(t => t.replace(/^\s*•\s*/, '').trim()).filter(Boolean)
-    .map(text => ({id: `${i}:${text}`, text, from: MONTHS[i]})));
+    .map(text => {
+      const base = `${i}:${text}`, n = seen[base] = (seen[base] || 0) + 1;   // the same line twice in one month stays two cards
+      return {id: n > 1 ? `${base}#${n}` : base, text, from: MONTHS[i]};
+    }));
 }
 function balance(gains, costs) {
   const NS = 'http://www.w3.org/2000/svg';
@@ -274,6 +280,7 @@ function day2(r) {
   const next = waiting[0];
   const sortAs = (m, sort) => { r.items.push({...m, sort, top: false}); change(); };
   const kept = side => r.items.filter(i => i.sort === side || i.sort === 'both');
+  const leftOut = r.items.filter(i => i.sort === 'skip');
 
   const pile = (side, title) => {
     const list = kept(side), topKey = side === 'gain' ? 'topGain' : 'topCost';
@@ -284,8 +291,8 @@ function day2(r) {
       node('ul', null, list.map(i => node('li', {class: i[topKey] ? 'top' : null},
         node('span', null, i.text, i.sort === 'both' ? ' (both)' : ''),
         node('span', {class: 'row tight'},
-          button(i[topKey] ? 'Top ✓' : 'Top', () => { i[topKey] = !i[topKey]; change(); }, 'pill small quiet', {'aria-pressed': String(!!i[topKey]), disabled: !i[topKey] && starred >= 5, 'data-k': side + 'top' + i.id}),
-          button('Undo', () => { r.items.splice(r.items.indexOf(i), 1); change(); }, 'pill small quiet', {'aria-label': 'Sort again: ' + i.text}))))));
+          button(i[topKey] ? 'Top ✓' : 'Mark as top', () => { i[topKey] = !i[topKey]; change(); }, 'pill small quiet', {'aria-pressed': String(!!i[topKey]), disabled: !i[topKey] && starred >= 5, 'data-k': side + 'top' + i.id}),
+          button('Sort again', () => { r.items.splice(r.items.indexOf(i), 1); change(); }, 'pill small quiet', {'aria-label': 'Sort again: ' + i.text}))))));
     box.ondragover = e => { if (next) { e.preventDefault(); box.classList.add('over'); } };
     box.ondragleave = () => box.classList.remove('over');
     box.ondrop = e => { e.preventDefault(); if (next) sortAs(next, side); };
@@ -301,7 +308,9 @@ function day2(r) {
         : node('p', {class: 'muted'}, moments().length ? 'Add anything that is missing below.' : 'Day 1 has no notes yet. You can add moments here instead.'),
       next && node('div', {class: 'row sorts'}, [['gain', 'Gain'], ['both', 'Both'], ['cost', 'Cost'], ['skip', 'Leave out']].map(([k, t]) => button(t, () => sortAs(next, k), 'pill', {'data-k': 'sort' + k}))),
       balance(kept('gain').length, kept('cost').length),
-      node('div', {class: 'two'}, pile('gain', 'Gains'), pile('cost', 'Costs'))),
+      node('div', {class: 'two'}, pile('gain', 'Gains'), pile('cost', 'Costs')),
+      leftOut.length > 0 && node('details', {class: 'left-out'}, node('summary', null, `Left out (${leftOut.length})`),
+        node('ul', null, leftOut.map(i => node('li', null, node('span', null, i.text), button('Bring back', () => { r.items.splice(r.items.indexOf(i), 1); change(); }, 'pill small quiet', {'aria-label': 'Bring back: ' + i.text})))))),
     node('article', {class: 'card extra'},
       node('h2', null, 'What is missing?'),
       node('p', {class: 'muted'}, 'Think through each part of life.'),
@@ -327,13 +336,15 @@ function day3(r) {
   }));
   drawGauges();
   const rows = AREAS.map((a, i) => {
-    const now = r.areas[a] || {level: 0, why: ''};
-    const out = node('output', {for: 'lv' + i}, LEVELS[now.level + 3]);
-    const slider = node('input', {id: 'lv' + i, type: 'range', min: -3, max: 3, step: 1, value: now.level, 'aria-valuetext': LEVELS[now.level + 3]});
+    const answered = !!r.areas[a], now = r.areas[a] || {level: 0, why: ''};
+    let touched = false;
+    const shown = () => answered || touched ? LEVELS[Number(slider.value) + 3] : 'Not answered yet';
+    const out = node('output', {for: 'lv' + i}, answered ? LEVELS[now.level + 3] : 'Not answered yet');
+    const slider = node('input', {id: 'lv' + i, type: 'range', min: -3, max: 3, step: 1, value: now.level, 'aria-valuetext': answered ? LEVELS[now.level + 3] : 'Not answered yet'});
     const why = node('input', {type: 'text', maxlength: 300, value: now.why, placeholder: 'One line: why?', 'aria-label': `Why, for ${a}`});
     const keep = () => { r.areas[a] = {level: Number(slider.value), why: why.value}; commit(); };
-    slider.oninput = () => { keep(); out.textContent = LEVELS[Number(slider.value) + 3]; slider.setAttribute('aria-valuetext', out.textContent); drawGauges(); };
-    why.oninput = keep;
+    slider.oninput = () => { touched = true; keep(); out.textContent = shown(); slider.setAttribute('aria-valuetext', out.textContent); drawGauges(); };
+    why.oninput = () => { touched = true; keep(); out.textContent = shown(); };
     return node('div', {class: 'area'}, node('label', {for: 'lv' + i}, a), node('div', null, slider, out), why);
   });
   return [
@@ -424,7 +435,7 @@ function day5(r) {
     if (!w || r.words.includes(w) || r.words.length >= 8) return;
     r.words.push(w); change(); const next = $('word'); if (next) next.focus();
   };
-  const input = field('word', 'A word of your own, up to 8', '', v => { word = v; }, {maxlength: 30});
+  const input = field('word', 'Add a word (up to 8 in all)', '', v => { word = v; }, {maxlength: 30});
   input[1].onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addWord(); } };
   const pairs = pairsOf(r.words), open = pairs.filter(([a, b]) => !r.asked.includes(`${a}|${b}`));
   const pick = (winner, [a, b]) => { r.asked.push(`${a}|${b}`); r.wins[winner] = (r.wins[winner] || 0) + 1; change(); };
@@ -459,7 +470,7 @@ function day6(r) {
   let name = '';
   const addName = n => { n = n.trim(); if (!n || r.options.length >= MAX_OPTIONS || r.options.some(o => o.name.toLowerCase() === n.toLowerCase())) return false; r.options.push({name: n, tokens: 0, cost: ''}); return true; };
   const addOption = () => { if (addName(name)) { change(); const next = $('option'); if (next) next.focus(); } };
-  const input = field('option', 'Something you might give 2027 to', '', v => { name = v; }, {maxlength: 80});
+  const input = field('option', 'Something to give your time to in 2027', '', v => { name = v; }, {maxlength: 80});
   input[1].onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addOption(); } };
   const give = (o, by) => { o.tokens = Math.max(0, Math.min(o.tokens + by, o.tokens + (100 - spent()))); change(); };
   const chosen = r.commitments.map(c => c.option);
@@ -518,6 +529,7 @@ function day7(r) {
     node('article', {class: 'card letter'},
       node('h2', null, 'Imagine it is June 2027'),
       node('p', {class: 'muted'}, 'Your plan did not happen. Write to yourself in December: what got in the way?'),
+      node('p', {class: 'muted caption'}, 'This letter is private. It stays on this page and is not part of your report or the print.'),
       field('letter', 'Dear me,', r.letter, v => { r.letter = v; commit(); }, {rows: 8, maxlength: 6000})),
     card('When it gets in the way',
       node('p', {class: 'muted'}, commitments.length ? 'One obstacle and one plan for each commitment.' : 'Day 6 has no commitments yet, so plan for the year as a whole.'),
@@ -531,7 +543,7 @@ function day7(r) {
             node('div', null, field('then' + i, 'then I will…', p.then, v => keep('then', v)))));
       })),
     card(null, art,
-      node('p', {class: 'muted centre'}, r.sealed ? 'Sealed. Open your report whenever you like.' : 'Seal the letter when it says what you mean.'),
+      node('p', {class: 'muted centre'}, r.sealed ? 'Sealed. It stays on this page, and you can open the seal again any time.' : 'Seal the letter when it says what you mean.'),
       node('div', {class: 'row centre'},
         button(r.sealed ? 'Open the seal' : 'Seal the letter', () => {
           r.sealed = !r.sealed; commit(); art.classList.toggle('open', !r.sealed);

@@ -6,7 +6,7 @@ const SETUP_HEADS = {
   welcome: ['Welcome', 'Seven days on 2026', 'A private journal of your year. Setting it up takes about ten minutes, once on each device.'],
   saving: ['Setup · step 2 of 5', 'A home for your journal', 'Your entries go to a private GitHub repository that only you can open.'],
   lenses: ['Setup · step 3 of 5', 'Your lenses', 'The questions come from your own lens-skills repository, read when needed.'],
-  gemini: ['Setup · step 4 of 5', 'A helper, if you want one', 'Gemini can suggest titles, ask lens questions and draft your day. The journal works fully without it.'],
+  gemini: ['Setup · step 4 of 5', 'A helper, if you want one', 'Gemini can suggest titles, patterns and values, ask lens questions and draft your day. An optional OpenRouter backup covers it when Gemini is busy. The journal works fully without any of it.'],
   passphrase: ['Setup · step 5 of 5', 'One passphrase for next time', 'So you never paste the keys again.']
 };
 
