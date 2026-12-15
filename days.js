@@ -345,6 +345,31 @@ function day3(r) {
 }
 
 /* ---------- day 4: then and now ---------- */
+// Gemini suggests patterns from the answers above. They are shown first and only go into empty boxes if you say so.
+function patternTools(r) {
+  const note = node('p', {class: 'muted caption', role: 'status'}), preview = node('div', {class: 'draft-preview'});
+  const ask = button('Suggest patterns with Gemini', async () => {
+    ask.disabled = true; note.className = 'muted caption'; note.textContent = '';
+    preview.replaceChildren(loader('Reading your 2023 and 2026 answers…'));
+    gemini.notify = text => preview.replaceChildren(loader(text));
+    try {
+      const found = await draftPatterns({gemini, questions: QUESTIONS, answers: r.answers});
+      if (!found.length) { preview.replaceChildren(); note.textContent = 'Gemini found no clear pattern. Write your own.'; }
+      else {
+        const empty = r.patterns.filter(p => !p.text.trim()).length;
+        note.textContent = empty ? 'Suggestions only. They go into empty boxes, never over your own words.' : 'All three boxes already have your words, so nothing can be added.';
+        preview.replaceChildren(node('ul', null, found.map(p => node('li', null, p.text, ' ', node('span', {class: 'muted'}, `“${p.quote}”`)))),
+          node('div', {class: 'row'}, empty ? button('Add to empty boxes', () => {
+            const slots = r.patterns.filter(p => !p.text.trim());
+            found.slice(0, slots.length).forEach((p, i) => { slots[i].text = p.text; });
+            change();
+          }, 'pill primary small') : null, button('Discard', () => { preview.replaceChildren(); note.textContent = ''; }, 'pill small quiet')));
+      }
+    } catch (error) { preview.replaceChildren(); note.className = 'msg problem'; note.textContent = error.message; }
+    gemini.notify = null; ask.disabled = false;
+  }, 'pill small');
+  return node('div', null, ask, note, preview);
+}
 function day4(r) {
   const answer = (q, when, label) => {
     const key = `${q}:${when}`;
@@ -356,6 +381,8 @@ function day4(r) {
       QUESTIONS.map((q, i) => [node('p', {class: 'question'}, q), node('div', {class: 'two'}, answer(i, 'then', '2023'), answer(i, 'now', '2026'))])),
     card('Three patterns',
       node('p', {class: 'muted'}, 'What keeps happening? Decide what to do with each.'),
+      node('p', {class: 'muted caption'}, 'Keep: it works, carry on. Revise: change how you do it. Retire: stop doing it.'),
+      !GUEST && gemini.on && patternTools(r),
       r.patterns.map((p, i) => node('div', {class: 'pattern'},
         field('pattern' + i, `Pattern ${i + 1}`, p.text, v => { p.text = v; commit(); }),
         node('div', {class: 'row', role: 'group', 'aria-label': `What to do with pattern ${i + 1}`},
@@ -463,8 +490,8 @@ function day7(r) {
   const art = envelope(!r.sealed);
   return [
     node('article', {class: 'card letter'},
-      node('h2', null, 'June 2027'),
-      node('p', {class: 'muted'}, 'It did not happen. Write to yourself in December about why.'),
+      node('h2', null, 'Imagine it is June 2027'),
+      node('p', {class: 'muted'}, 'Your plan did not happen. Write to yourself in December: what got in the way?'),
       field('letter', 'Dear me,', r.letter, v => { r.letter = v; commit(); }, {rows: 8, maxlength: 6000})),
     card('When it gets in the way',
       node('p', {class: 'muted'}, commitments.length ? 'One obstacle and one plan for each commitment.' : 'Day 6 has no commitments yet, so plan for the year as a whole.'),

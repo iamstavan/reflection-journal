@@ -555,7 +555,20 @@ if (!GUEST && navigator.storage && navigator.storage.persist) navigator.storage.
 // opening the site never lands on setup: a remembered address like #setup/saving goes home
 if (/^#(welcome|setup\/)/.test(location.hash)) history.replaceState(null, '', location.pathname);
 route(false);
-store.sync();
+// while the first fetch from GitHub runs, a loading screen keeps the page from changing under your hands
+const loading = $('loading'), shell = document.querySelectorAll('.topbar, main');
+function endLoading() {
+  shell.forEach(el => { el.inert = false; });
+  loading.classList.add('done');
+  setTimeout(() => { loading.hidden = true; }, reduced() ? 0 : 300);
+}
+if (GUEST || !store.connected) { store.sync(); endLoading(); }
+else {
+  shell.forEach(el => { el.inert = true; });
+  const began = Date.now();
+  Promise.race([store.sync(), new Promise(r => setTimeout(r, 10000))])
+    .then(() => setTimeout(endLoading, Math.max(0, 600 - (Date.now() - began))));
+}
 openSite();
 addEventListener('hashchange', () => { store.flush(); arrived = false; route(true); });
 addEventListener('pagehide', () => store.flush());

@@ -465,4 +465,29 @@ async function draftReport({gemini, get}) {
 }
 
 
-if (typeof module !== 'undefined') module.exports = {tidy, vet, lensContext, pastOf, nextTurn, draftLines, draftReport, TALK_MAX, PHASES, JOBS};
+// Day 4: up to three patterns Gemini sees in the "2023 and 2026" answers. Only offered, never written over their text.
+const PATTERNS_SCHEMA = {type: 'OBJECT', properties: {patterns: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
+  quote: {type: 'STRING', description: 'A phrase of at most 12 words copied exactly from what they wrote.'},
+  text: {type: 'STRING', description: 'The pattern as one short plain sentence in the first person, at most 18 words.'}
+}, required: ['quote', 'text']}}}, required: ['patterns']};
+async function draftPatterns({gemini, questions, answers}) {
+  const pairs = questions.map((q, i) => {
+    const then = String(answers[`${i}:then`] || '').trim(), now = String(answers[`${i}:now`] || '').trim();
+    return then || now ? `${q}\nIn 2023: ${then || '(blank)'}\nIn 2026: ${now || '(blank)'}` : '';
+  }).filter(Boolean);
+  if (pairs.length < 2) throw new Error('Answer at least two of the questions above first.');
+  const week = pairs.join('\n\n');
+  const out = await gemini.json([
+    'A person compared who they were in 2023 with who they are in 2026. Find up to three patterns: things that keep happening, or that show up in both years, or that changed in a way they themselves described.',
+    'Each pattern is "text": one short plain sentence in the first person ("I ..."), at most 18 words, using their own words and details, plus "quote": a phrase of at most 12 words copied exactly from what they wrote that the pattern rests on.',
+    'Invent nothing. Suppose no cause, feeling or motive they did not write. No advice and no "should", no praise, no diagnosis. If there are fewer than three real patterns, return fewer.'
+  ].join(' '), week, PATTERNS_SCHEMA);
+  const clean = t => String(t || '').replace(/\s+/g, ' ').trim();
+  const own = bare(week);
+  const seen = new Set();
+  return (Array.isArray(out.patterns) ? out.patterns : []).map(p => ({text: clean((p || {}).text).slice(0, 200), quote: clean((p || {}).quote)}))
+    .filter(p => p.text && p.quote && own.includes(bare(p.quote)) && !/\b(you should|i should|should i)\b/i.test(p.text) && !seen.has(bare(p.text)) && seen.add(bare(p.text)))
+    .slice(0, 3);
+}
+
+if (typeof module !== 'undefined') module.exports = {tidy, vet, lensContext, pastOf, nextTurn, draftLines, draftReport, draftPatterns, TALK_MAX, PHASES, JOBS};

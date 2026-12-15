@@ -204,7 +204,9 @@ textarea{resize:vertical;min-height:112px}
 .pile{min-height:120px;padding:12px;border-radius:16px;border:1px dashed var(--control-border)}
 .pile.over{background:var(--soft);border-style:solid}
 .pile ul{list-style:none;margin:8px 0 0;padding:0}
-.pile li{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:6px;padding:6px 6px 6px 12px;border-radius:12px;background:var(--soft)}
+.pile li{display:flex;flex-direction:column;gap:10px;align-items:stretch;margin-top:6px;padding:12px;border-radius:12px;background:var(--soft)}
+.pile li .row{margin-top:0;display:flex;flex-direction:row;flex-wrap:nowrap;gap:8px;min-width:auto}
+.pile li .pill{white-space:nowrap;flex:0 0 auto}
 .pile li.top{box-shadow:inset 3px 0 0 var(--here)}
 .pile li span{min-width:0;overflow-wrap:anywhere}
 
@@ -226,7 +228,7 @@ textarea{resize:vertical;min-height:112px}
 .pair-head h3{padding-bottom:6px;border-bottom:4px solid var(--divider)}
 .pair-head h3:last-child{border-color:var(--mood3)}
 .question{margin:20px 0 6px;font-weight:600}
-.pattern{padding:12px 0;border-top:1px solid var(--divider)}
+.pattern{margin-top:12px;padding:12px 0;border-top:1px solid var(--divider)}
 .pattern .row{margin-top:8px}
 
 /* Day 5: values */
@@ -237,11 +239,11 @@ textarea{resize:vertical;min-height:112px}
 
 /* Day 6: tokens */
 .left{font:40px/44px "Instrument Serif",Georgia,serif}
-.option{display:grid;grid-template-columns:minmax(0,1fr) auto 56px;gap:6px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--divider)}
+.option{margin-top:12px;display:grid;grid-template-columns:minmax(0,1fr) auto 56px;gap:6px 16px;align-items:center;padding:12px 0;border-top:1px solid var(--divider)}
 .option .bar{grid-column:1/-1;height:12px;border-radius:999px;background:var(--divider);overflow:hidden}
 .option .bar span{display:block;height:100%;background:var(--mood4);transition:width var(--t-wash) var(--ease)}
 .option .count{font:26px/30px "Instrument Serif",Georgia,serif;text-align:right}
-.commit{padding:16px 0 4px;border-top:1px solid var(--divider)}
+.commit{margin-top:20px;padding:16px 0 4px;border-top:1px solid var(--divider)}
 
 /* Day 7: the letter */
 .letter{background:var(--soft)}
@@ -366,3 +368,18 @@ dialog.closing{animation:fall var(--t-press) var(--ease-out) both}
 @keyframes dot{0%,80%,100%{transform:translateY(0);opacity:.35}40%{transform:translateY(-7px);opacity:1}}
 #orForm{margin-top:28px;padding-top:20px;border-top:1px solid var(--divider)}
 .carry{margin-top:16px}.carry label{display:block;font-size:14px;margin-bottom:6px}.carry textarea{width:100%}
+
+/* loading screen: covers the page until your entries have been fetched */
+.loading{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;background:var(--page);color:var(--ink);opacity:1;transition:opacity var(--t-card) var(--ease);animation:loadgiveup 0s linear 15s forwards}
+.loading.done{opacity:0;pointer-events:none}
+.loading p{margin:0;font:22px/28px "Instrument Serif",Georgia,serif}
+.loading-art{position:relative;width:120px;height:80px}
+.loading-art .sun{position:absolute;left:36px;top:6px;width:48px;height:48px;border-radius:50%;background:var(--ink);opacity:.85;animation:loadsun 1.8s ease-in-out infinite}
+.loading-art .cloud{position:absolute;left:0;top:34px;width:70px;height:26px;border-radius:999px;background:var(--card);border:2px solid var(--ink);animation:loadcloud 3.2s ease-in-out infinite alternate}
+@keyframes loadsun{0%,100%{transform:scale(1)}50%{transform:scale(1.12)}}
+@keyframes loadcloud{from{transform:translateX(0)}to{transform:translateX(50px)}}
+@keyframes loadgiveup{to{visibility:hidden;pointer-events:none}}
+:root[data-motion="reduce"] .loading *{animation:none!important}
+:root[data-motion="reduce"] .loading{transition:none}
+@media (prefers-reduced-motion:reduce){.loading *{animation:none!important}.loading{transition:none}}
+@media print{.loading{display:none}}
