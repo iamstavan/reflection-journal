@@ -105,7 +105,7 @@ async function askNext(day) {
     const skills = await lenses.texts();
     busy[day] = 'Asking Gemini… this can take half a minute.'; showLens(day);
     gemini.notify = text => { busy[day] = text; showLens(day); };
-    const turn = await nextTurn({gemini, skills, context: contextFor(day), said: talk.said, dropped: talk.dropped});
+    const turn = await nextTurn({gemini, skills, context: contextFor(day), said: talk.said, dropped: talk.dropped, day, past: pastOf(day, id => store.get(id))});
     if (turn.kind === 'done') talk.over = true; else talk.current = turn;
     saveTalk(day, talk);
   } catch (error) { trouble[day] = error.message; }
@@ -117,7 +117,7 @@ async function askNext(day) {
 
 function answerLens(day, answer) {
   const talk = talkFor(day), turn = talk.current;
-  talk.said.push({q: asked(turn), a: answer, listen: turn.kind === 'listen', lens: turn.lens || ''});
+  talk.said.push({q: asked(turn), a: answer, listen: turn.kind === 'listen', lens: turn.lens || '', skill: turn.skill || '', job: turn.job || '', anchor: turn.anchor || '', aim: turn.aim || '', gain: turn.gain || '', slot: turn.slot || 0});
   if (!answer && turn.lens) talk.dropped.push(turn.lens);
   talk.current = null; replies[day] = '';
   if (talk.said.length >= TALK_MAX) talk.over = true;
@@ -127,6 +127,9 @@ function answerLens(day, answer) {
 
 // after the last question: the five lines are drafted, never over your own words
 function finishTalk(day) {
+  // the closing line starts from the answer to the last question, as written; it is theirs to change
+  const talk = talkFor(day), last = [...talk.said].reverse().find(s => s.a && !s.listen);
+  if (talk.carry === undefined && last && day === 1) { talk.carry = last.a.replace(/\s+/g, ' ').trim().slice(0, 240); saveTalk(day, talk); }
   showLens(day);
   if (day > 1) { redraw(); draftSummary(day); }
 }
@@ -141,14 +144,20 @@ function skipTalk(day) {
 async function draftSummary(day) {
   const untouched = () => { const area = $('summary'); return dayNumber === day && area && !area.value.trim() ? area : null; };
   if (!untouched()) return;
+  let fresh = false;
   busy[day] = 'Drafting your five lines…'; trouble[day] = notes[day] = ''; paintBusy(day);
   gemini.notify = text => { busy[day] = text; paintBusy(day); };
   try {
-    const lines = await draftLines({gemini, context: contextFor(day), said: talkFor(day).said});
+    const draft = await draftLines({gemini, context: contextFor(day), said: talkFor(day).said});
     const area = untouched();                       // you may have started typing while it worked
-    if (area) { area.value = lines; dayRec.summary = lines; commit(); notes[day] = 'Drafted by Gemini. Change anything before you finish the day.'; }
+    if (area) { area.value = draft.lines; dayRec.summary = draft.lines; commit(); notes[day] = 'Drafted by Gemini. Change anything before you finish the day.'; }
+    // the closing line is drafted only while it is still empty
+    const talk = talkFor(day);
+    if (draft.carry && !String(talk.carry || '').trim()) { talk.carry = draft.carry; saveTalk(day, talk); fresh = true; }
   } catch (error) { trouble[day] = error.message; }
   gemini.notify = null; busy[day] = ''; paintBusy(day);
+  // the lens card shows the closing line, so it is drawn again once the waiting status is gone
+  if (fresh) showLens(day);
 }
 // the drafting status sits above the five lines
 function paintBusy(day) {
@@ -162,10 +171,20 @@ function paintBusy(day) {
 const lensLabel = name => String(name || '').replace(/^lens[- ]/i, '').replace(/-/g, ' ').trim().replace(/^./, c => c.toUpperCase());
 const lensTag = name => name ? node('p', {class: 'muted caption lens-tag'}, 'Lens: ' + lensLabel(name)) : null;
 
+// the closing step: one line to take out of the day, in their own words
+function carryField(day) {
+  const talk = talkFor(day);
+  return node('div', {class: 'carry'},
+    node('label', {for: 'carry' + day}, 'What do you take from today into 2027? One line.'),
+    node('textarea', {id: 'carry' + day, maxlength: 240, rows: 2, placeholder: 'In your own words. You can leave it empty.', value: talk.carry || '',
+      oninput: e => { const t = talkFor(day); t.carry = e.target.value; saveTalk(day, t); }}));
+}
+
 function renderLens(host, day) {
   const talk = talkFor(day), turn = talk.current;
   const parts = [node('h2', null, 'Questions to think with'),
     node('p', {class: 'muted'}, 'Four questions, one at a time. Each builds on what you wrote and answered, today and on the days before.'),
+    node('p', {class: 'muted caption'}, 'Gemini requests left today: ' + gemini.usage.map(u => `${u.model} ${Math.max(0, u.rpd - u.used)} of ${u.rpd}`).join(' · ') + '.'),
     talk.said.map(s => [lensTag(s.lens), node('p', {class: 'bubble'}, s.q), s.a ? node('p', {class: 'bubble mine'}, s.a) : node('p', {class: 'muted caption'}, 'Set aside.')])];
 
   if (busy[day]) parts.push(loader(busy[day]));
@@ -177,7 +196,7 @@ function renderLens(host, day) {
     node('div', {class: 'row between'},
       node('span', {class: 'row tight'}, turn.kind === 'question' && button('Ask something else', () => answerLens(day, ''), 'pill small quiet')),
       button('Send', () => { const text = (replies[day] || '').trim(); if (text) answerLens(day, text); })));
-  else if (talk.over) parts.push(node('p', {class: 'muted'}, 'That is the last question for today.'));
+  else if (talk.over) parts.push(node('p', {class: 'muted'}, 'That is the last question for today.'), carryField(day));
   else parts.push(node('div', {class: 'row'}, button('Try again', () => askNext(day))));
 
   // so you can see exactly what leaves this browser
@@ -224,7 +243,7 @@ function finishRow() {
 function renderDay(n) {
   const [name, date, tense] = DAYS[n - 1];
   dayNumber = n; dayRec = record(n);
-  $('dEyebrow').textContent = `Day ${n} · ${date.replace('Dec', 'December')} · ${tense}`;
+  $('dEyebrow').textContent = `Day ${n} · ${date.replace('Dec', 'December')} · ${tense} · ${PHASES[n - 1].phase}`;
   $('dTitle').textContent = name;
   $('dIntro').textContent = INTROS[n - 1];
   monthStrip($('dStrip'));
@@ -479,6 +498,7 @@ function renderReport() {
   const draftBox = node('div', {class: 'report-actions draft-tools'});
   const talks = store.get('talk') || {};
   const asks = [1, 2, 3, 4, 5, 6, 7].map(n => [n, ((talks[n] || {}).said || []).filter(t => t.a)]).filter(([, said]) => said.length);
+  const carries = [1, 2, 3, 4, 5, 6, 7].map(n => [n, String((talks[n] || {}).carry || '').trim()]).filter(([, t]) => t);
   const blank = day => node('p', {class: 'blank-line'}, `Left blank. Day ${day} fills this.`);
   const list = (items, day, tag = 'ul') => items.length ? node(tag, null, items.map(i => node('li', null, i))) : blank(day);
   const section = (title, ...body) => [node('h3', null, title), ...body];
@@ -494,6 +514,7 @@ function renderReport() {
     node('input', {id: 'sentence', type: 'text', maxlength: 300, autocomplete: 'off', placeholder: '2026 in one sentence', value: own.sentence, oninput: e => keep({sentence: e.target.value})}),
     own.text ? reportText(own, keep) : null,
     draftBox,
+    carries.length ? section('What I take into 2027', node('ul', null, carries.map(([n, t]) => node('li', null, node('strong', null, `Day ${n}: `), t)))) : null,
     node('div', {class: 'two'},
       node('div', null, section('Top gains', list(top('gain', 'topGain'), 2))),
       node('div', null, section('Top costs', list(top('cost', 'topCost'), 2)))),

@@ -11,12 +11,13 @@ const nextReset = now => { const d = new Date(now); d.setUTCHours(8, 0, 0, 0); r
 const tag = (error, kind, status) => { error.kind = kind; error.status = status; return error; };
 const pause = ms => new Promise(r => setTimeout(r, ms));
 
-function createGemini({storage, backup = null, fetchFn = (...a) => fetch(...a)}) {
+function createGemini({storage, backup = null, meter = null, fetchFn = (...a) => fetch(...a)}) {
   const read = () => { try { return JSON.parse(storage.getItem(KEY_GEMINI)) || {}; } catch { return {}; } };
   const write = value => storage.setItem(KEY_GEMINI, JSON.stringify(value));
 
   async function call(key, model, action, body) {
     let res;
+    if (meter && body) meter.take(model);          // checking a model name is not counted
     const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 45000);
     try {
       res = await fetchFn(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}${action}`, {
@@ -36,10 +37,16 @@ function createGemini({storage, backup = null, fetchFn = (...a) => fetch(...a)})
     clearTimeout(timer);
     if (res.status === 404) throw tag(new Error(`Gemini has no model called “${model}”. Check the model name.`), 'missing');
     const detail = (((await res.json().catch(() => ({}))) || {}).error || {}).message || '';
-    if (res.status === 429) { const limit = tag(new Error(`Gemini’s limit is reached. Check your credits and spend cap in AI Studio.${detail ? ` (${detail.slice(0, 140)})` : ''}`), 'busy', res.status); limit.daily = /per ?day|daily|PerDay/i.test(detail); throw limit; }
+    if (res.status === 429) {
+      // which limit was hit: the message does not always say, so the wording is kept in full
+      const daily = /per ?day|daily|PerDay/i.test(detail), minute = /per ?minute|PerMinute/i.test(detail), tokens = /token/i.test(detail);
+      const kind = daily ? 'daily limit' : minute ? `limit per minute${tokens ? ' (tokens)' : ''}` : 'limit (the message does not say which)';
+      const limit = tag(new Error(`Gemini’s ${kind} is reached for ${model}.${detail ? ` Google says: ${detail.slice(0, 400)}` : ''}`), 'busy', res.status);
+      limit.daily = daily; throw limit;
+    }
     if (res.status >= 500) throw tag(new Error(`Gemini is busy (error ${res.status}${detail ? `: ${detail.slice(0, 140)}` : ''}). Try again in a moment.`), 'busy', res.status);
     const why = detail;
-    if (res.status === 400 && body && why && !/api key/i.test(why)) throw new Error(`Gemini refused the request: ${why.slice(0, 200)}`);
+    if (res.status === 400 && body && why && !/api key/i.test(why)) throw tag(new Error(`Gemini refused the request: ${why.slice(0, 200)}`), 'bad', 400);
     throw new Error('Gemini did not accept this key. Check that all of it was copied and that its restrictions allow this website.');
   }
 
@@ -51,25 +58,43 @@ function createGemini({storage, backup = null, fetchFn = (...a) => fetch(...a)})
   const resting = model => (spent()[model] || 0) > Date.now();
   const why = error => error.kind === 'missing' ? 'not found' : error.daily ? 'daily limit reached' : error.status === 429 ? 'rate limit reached' :
     error.status ? `busy (error ${error.status})` : /too long/.test(error.message) ? 'too slow' : 'not answering';
+  const chain = () => { const first = read().model || DEFAULT_MODEL, second = read().backup || DEFAULT_MODEL; return [first, second, THIRD_MODEL].filter((m, i, list) => list.indexOf(m) === i); };
   async function ask(action, body, plain) {
-    const first = read().model || DEFAULT_MODEL, second = read().backup || DEFAULT_MODEL;
-    const all = [first, second, THIRD_MODEL].filter((m, i, list) => list.indexOf(m) === i);
-    const order = all.filter(m => !resting(m));
-    if (!order.length) throw tag(new Error('Every Gemini model has used its free allowance for today. It starts again tomorrow.'), 'busy', 429);
+    let order = chain().filter(m => !resting(m));
+    if (!order.length) {
+      // a pause of a minute is not the end of the day
+      const wait = Math.min(...chain().map(m => (spent()[m] || 0) - Date.now()));
+      throw tag(new Error(wait < 5 * 60000 ? `Gemini’s limit was just reached. Try again in ${Math.max(1, Math.ceil(wait / 1000))} seconds.` : 'Every Gemini model has used its free allowance for today. It starts again tomorrow.'), 'busy', 429);
+    }
+    if (meter) {
+      // models at their daily or per-minute limit are left out; if only the minute is full everywhere, wait for it
+      let ready = order.filter(m => meter.check(m).ok);
+      if (!ready.length) {
+        const waits = order.map(m => meter.check(m)).filter(c => c.reason === 'minute').map(c => c.wait);
+        if (!waits.length) throw tag(new Error(`Every Gemini model has reached its limit for today (${order.map(m => `${m} ${meter.used(m)} of ${meter.limitOf(m).rpd}`).join(', ')}). It starts again tomorrow.`), 'budget');
+        const ms = Math.min(...waits); tell(`Waiting ${Math.ceil(ms / 1000)}s for Gemini’s limit per minute…`); await pause(ms + 250);
+        ready = order.filter(m => meter.check(m).ok);
+        if (!ready.length) throw tag(new Error('Gemini’s limit per minute is full. Try again in a minute.'), 'budget');
+      }
+      order = ready;
+    }
     let last;
     for (let i = 0; i < order.length; i++) {
       try {
         try { return await call(read().key, order[i], action, body); }
         catch (error) {
-          // some models fail on a fixed answer shape; the same request is tried once in words instead
-          if (!plain || error.kind !== 'busy' || !(error.status >= 500)) throw error;
+          // some models fail on a fixed answer shape (or an unsupported schema keyword); try the same request once in words instead
+          const schemaReject = error.status === 400 && /schema|propertyOrdering|response_schema/i.test(error.message);
+          if (!plain || (!schemaReject && (error.kind !== 'busy' || !(error.status >= 500)))) throw error;
           return await call(read().key, order[i], action, plain);
         }
       } catch (error) {
         last = error;
-        if (error.kind !== 'busy' && error.kind !== 'missing') throw error;
+        // a model whose own limit is full is passed over, like a busy one
+        if (error.kind === 'limit') last = tag(new Error(error.message), 'budget');
+        else if (error.kind !== 'busy' && error.kind !== 'missing') throw error;
         if (error.status === 429) rest(order[i], error.daily ? nextReset(Date.now()) : Date.now() + 60000);
-        if (i < order.length - 1) { tell(`${order[i]}: ${why(error)}. Trying ${order[i + 1]}…`); await pause(1500); }
+        if (i < order.length - 1) { tell(`${order[i]}: ${error.kind === 'limit' ? 'its limit is full' : why(error)}. Trying ${order[i + 1]}…`); await pause(error.kind === 'limit' ? 0 : 1500); }
       }
     }
     throw last;
@@ -79,7 +104,7 @@ function createGemini({storage, backup = null, fetchFn = (...a) => fetch(...a)})
   async function withBackup(tryGemini, tryBackup) {
     try { return await tryGemini(); }
     catch (error) {
-      if (!backup || !backup.hasKey || (error.kind !== 'busy' && error.kind !== 'missing')) throw error;
+      if (!backup || !backup.hasKey || (error.kind !== 'busy' && error.kind !== 'missing' && error.kind !== 'budget')) throw error;
       tell('Gemini is not answering. Trying OpenRouter…');
       try { return await tryBackup(); }
       catch (second) { throw new Error(`${error.message} The backup, OpenRouter, failed too: ${second.message}`); }
@@ -90,6 +115,9 @@ function createGemini({storage, backup = null, fetchFn = (...a) => fetch(...a)})
     set notify(fn) { tell = fn || (() => {}); },
     get backup() { return read().backup || DEFAULT_MODEL; },
     setBackup(model) { const name = String(model || '').trim() || DEFAULT_MODEL; if (/^[\w.-]+$/.test(name)) write({...read(), backup: name}); },
+    // what is left of today's allowance across the models in line, and per model for display
+    get left() { return meter ? chain().filter(m => !resting(m)).reduce((n, m) => n + meter.left(m), 0) : Infinity; },
+    get usage() { return meter ? chain().map(m => ({model: m, used: meter.used(m), rpd: meter.limitOf(m).rpd, rpm: meter.limitOf(m).rpm})) : []; },
     get hasKey() { return !!read().key; },
     get on() { const s = read(); return !!s.key && s.on !== false; },
     get model() { return read().model || DEFAULT_MODEL; },
@@ -137,8 +165,16 @@ function createGemini({storage, backup = null, fetchFn = (...a) => fetch(...a)})
         generationConfig: {responseMimeType: 'application/json'}
       });
       const parts = (((answer.candidates || [])[0] || {}).content || {}).parts || [];
-      try { return JSON.parse(parts.filter(p => !p.thought).map(p => p.text || '').join('')) || {}; }
-      catch { throw new Error('Gemini’s answer could not be read.'); }
+      const raw = parts.filter(p => !p.thought).map(p => p.text || '').join('').trim();
+      try { return JSON.parse(raw) || {}; }
+      catch {
+        // if a model wrapped JSON in code fences or extra text, recover the outermost object instead of wasting a retry
+        const start = raw.indexOf('{'), end = raw.lastIndexOf('}');
+        if (start !== -1 && end > start) {
+          try { return JSON.parse(raw.slice(start, end + 1)) || {}; } catch {}
+        }
+        throw new Error('Gemini’s answer could not be read.');
+      }
     },
 
     forget() { storage.removeItem(KEY_GEMINI); }

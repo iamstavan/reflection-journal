@@ -119,6 +119,7 @@ function bindConnections({store, lenses, gemini, backup, refresh, close}) {
     $('ai').disabled = !gemini.hasKey;
     $('aiState').textContent = gemini.hasKey ? 'Month titles use that month’s notes and weather. Lens questions and drafts use today’s page, your replies and earlier days.' : 'Add a Gemini key in setup to use it.';
     $('model').value = gemini.model; $('backup').value = gemini.backup;
+    $('usage').textContent = 'Requests today, per model: ' + gemini.usage.map(u => `${u.model} ${u.used} of ${u.rpd} (${u.rpm} a minute)`).join(' · ') + '. Counted on this device only.';
     ask.hidden = true;
     $('forget').hidden = !(store.connected || lenses.names.length || gemini.hasKey);
     $('forgetDone').textContent = '';

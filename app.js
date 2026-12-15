@@ -38,8 +38,9 @@ const store = createStore({
   onConflict: (id, mine, theirs) => askConflict(id, theirs)
 });
 const lenses = createLenses({storage: vault});
+const meter = createMeter({storage: vault});
 const backup = createBackup({storage: vault});
-const gemini = createGemini({storage: vault, backup});
+const gemini = createGemini({storage: vault, backup, meter});
 
 const monthId = i => '2026-' + String(i + 1).padStart(2, '0');
 // energy belongs to the day you are on, and stays on this device

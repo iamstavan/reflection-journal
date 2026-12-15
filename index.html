@@ -17,6 +17,7 @@
 <script src="lenses.js" defer></script>
 <script src="keybox.js" defer></script>
 <script src="keybox-ui.js" defer></script>
+<script src="meter.js" defer></script>
 <script src="backup.js" defer></script>
 <script src="gemini.js" defer></script>
 <script src="chat.js" defer></script>
@@ -343,6 +344,7 @@
   <input id="model" type="text" autocomplete="off" spellcheck="false">
   <label for="backup">Second Gemini model, used when the first is busy</label>
   <input id="backup" type="text" autocomplete="off" spellcheck="false">
+  <p class="muted caption" id="usage"></p>
   </div>
   <div class="connections">
     <p><strong>Saving</strong><br><span id="savingState"></span></p>
