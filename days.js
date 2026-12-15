@@ -381,7 +381,7 @@ function day4(r) {
       QUESTIONS.map((q, i) => [node('p', {class: 'question'}, q), node('div', {class: 'two'}, answer(i, 'then', '2023'), answer(i, 'now', '2026'))])),
     card('Three patterns',
       node('p', {class: 'muted'}, 'What keeps happening? Decide what to do with each.'),
-      node('p', {class: 'muted caption'}, 'Keep: it works, carry on. Revise: change how you do it. Retire: stop doing it.'),
+      node('p', {class: 'muted caption hint'}, 'Keep: it works, carry on. Revise: change how you do it. Retire: stop doing it.'),
       !GUEST && gemini.on && patternTools(r),
       r.patterns.map((p, i) => node('div', {class: 'pattern'},
         field('pattern' + i, `Pattern ${i + 1}`, p.text, v => { p.text = v; commit(); }),
@@ -392,6 +392,31 @@ function day4(r) {
 
 /* ---------- day 5: values knockout ---------- */
 const pairsOf = words => words.flatMap((a, i) => words.slice(i + 1).map(b => [a, b]));
+// Gemini reads the 2029 paragraph and suggests values. They stay here until you add or dismiss them.
+let valueIdeas = [];
+function valueTools(r) {
+  const note = node('p', {class: 'muted caption', role: 'status'}), preview = node('div', {class: 'draft-preview'});
+  const ask = button(valueIdeas.length ? 'Suggest again' : 'Suggest values from what I wrote', async () => {
+    ask.disabled = true; note.className = 'muted caption'; note.textContent = '';
+    preview.replaceChildren(loader('Reading what you wrote about 2029…'));
+    gemini.notify = text => preview.replaceChildren(loader(text));
+    try {
+      valueIdeas = await draftValues({gemini, vision: r.vision});
+      if (!valueIdeas.length) { preview.replaceChildren(); note.textContent = 'Gemini found no clear value. Add your own words.'; }
+      else { gemini.notify = null; redraw(); return; }
+    } catch (error) { preview.replaceChildren(); note.className = 'msg problem'; note.textContent = error.message; }
+    gemini.notify = null; ask.disabled = false;
+  }, 'pill small');
+  const open = valueIdeas.filter(v => !r.words.some(w => w.toLowerCase() === v.word.toLowerCase()));
+  if (open.length) {
+    note.textContent = r.words.length >= 8 ? 'You have eight words, the most there can be. Remove one to add another.' : 'Suggestions only. Add the ones that feel true.';
+    preview.replaceChildren(node('ul', {class: 'ideas'}, open.map(v => node('li', null,
+      node('strong', null, v.word), ' ', node('span', {class: 'muted'}, `“${v.quote}”`), ' ',
+      button('Add', () => { if (r.words.length < 8) { r.words.push(v.word); change(); } }, 'pill small quiet', {disabled: r.words.length >= 8, 'aria-label': 'Add ' + v.word})))),
+      node('div', {class: 'row'}, button('Dismiss', () => { valueIdeas = []; redraw(); }, 'pill small quiet')));
+  }
+  return node('div', null, ask, note, preview);
+}
 function day5(r) {
   let word = '';
   const addWord = () => {
@@ -410,6 +435,7 @@ function day5(r) {
       field('vision', 'Write freely', r.vision, v => { r.vision = v; commit(); }, {rows: 6})),
     card('The words in it',
       node('p', {class: 'muted'}, 'Pick the words that matter from what you wrote.'),
+      !GUEST && gemini.on && valueTools(r),
       input, node('div', {class: 'row end'}, button('Add word', addWord)),
       node('ul', {class: 'words'}, r.words.map(w => node('li', null, button(`${w} ✕`, () => {
         r.words = r.words.filter(x => x !== w); r.keep = r.keep.filter(x => x !== w); r.asked = r.asked.filter(k => !k.split('|').includes(w)); delete r.wins[w]; change();
@@ -429,22 +455,29 @@ function day5(r) {
 function day6(r) {
   const spent = () => r.options.reduce((sum, o) => sum + o.tokens, 0);
   const left = 100 - spent();
+  const MAX_OPTIONS = 5;
   let name = '';
-  const addOption = () => { const n = name.trim(); if (!n || r.options.some(o => o.name === n)) return; r.options.push({name: n, tokens: 0, cost: ''}); change(); const next = $('option'); if (next) next.focus(); };
+  const addName = n => { n = n.trim(); if (!n || r.options.length >= MAX_OPTIONS || r.options.some(o => o.name.toLowerCase() === n.toLowerCase())) return false; r.options.push({name: n, tokens: 0, cost: ''}); return true; };
+  const addOption = () => { if (addName(name)) { change(); const next = $('option'); if (next) next.focus(); } };
   const input = field('option', 'Something you might give 2027 to', '', v => { name = v; }, {maxlength: 80});
   input[1].onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); addOption(); } };
   const give = (o, by) => { o.tokens = Math.max(0, Math.min(o.tokens + by, o.tokens + (100 - spent()))); change(); };
   const chosen = r.commitments.map(c => c.option);
-  const moneyTotal = node('p', {class: 'muted', role: 'status'});
-  const total = () => {
-    const cost = r.options.filter(o => o.tokens).reduce((sum, o) => sum + (Number(o.cost) || 0), 0), spare = Number(r.spare) || 0;
-    moneyTotal.textContent = !cost ? 'Add a monthly cost to the options that need money.' : !spare ? `Together they need ${cost} a month.` : cost <= spare ? `Together they need ${cost} a month, within the ${spare} you can spare.` : `Together they need ${cost} a month, which is ${cost - spare} more than you can spare.`;
+  const values = (record(5).keep || []).filter(v => !r.options.some(o => o.name.toLowerCase() === v.toLowerCase()));
+  // fill up to three commitments with the options that got the most tokens, never removing one already chosen
+  const topThree = () => {
+    const free = r.options.filter(o => o.tokens > 0 && !chosen.includes(o.name)).sort((x, y) => y.tokens - x.tokens);
+    free.slice(0, 3 - chosen.length).forEach(o => r.commitments.push({option: o.name, why: '', step: '', date: '', sign: ''}));
+    change();
   };
-  total();
+  const canFill = chosen.length < 3 && r.options.some(o => o.tokens > 0 && !chosen.includes(o.name));
   return [
     card('Spend your tokens',
+      node('p', {class: 'muted'}, 'Spread 100 tokens of time and energy across what you want to focus on in 2027. More tokens means more focus.'),
       node('p', {class: 'left', role: 'status'}, `${left} left`),
-      input, node('div', {class: 'row end'}, button('Add option', addOption)),
+      values.length > 0 && r.options.length < MAX_OPTIONS && node('div', {class: 'row'}, button('Add my values', () => { values.forEach(addName); change(); }, 'pill small', {'data-k': 'addvalues'}),
+        node('span', {class: 'muted caption'}, values.join(', '))),
+      input, node('div', {class: 'row end'}, node('span', {class: 'muted caption'}, `${r.options.length} of ${MAX_OPTIONS} options`), button('Add option', addOption, 'pill', {disabled: r.options.length >= MAX_OPTIONS})),
       r.options.map((o, i) => node('div', {class: 'option'},
         node('strong', null, o.name),
         node('span', {class: 'row tight'},
@@ -453,24 +486,17 @@ function day6(r) {
           button('Remove', () => { r.options.splice(i, 1); r.commitments = r.commitments.filter(c => c.option !== o.name); change(); }, 'pill small quiet')),
         node('span', {class: 'count'}, String(o.tokens)),
         node('div', {class: 'bar', 'aria-hidden': 'true'}, node('span', {style: `width:${o.tokens}%`}))))),
-    r.options.length > 0 && node('article', {class: 'card extra'},
-      node('h2', null, 'Check against money'),
-      node('p', {class: 'muted'}, 'Round monthly figures are enough. Never account numbers. These figures are never sent to Gemini.'),
-      field('spare', 'What you can spare each month', r.spare, v => { r.spare = v; commit(); total(); }, {type: 'number', min: 0}),
-      r.options.filter(o => o.tokens).map((o, i) => field('cost' + i, `Monthly cost of ${o.name}`, o.cost, v => { o.cost = v; commit(); total(); }, {type: 'number', min: 0})),
-      moneyTotal),
     card('Up to three commitments',
       r.options.length ? node('div', {class: 'row'}, r.options.map(o => button(o.name, () => {
         if (chosen.includes(o.name)) r.commitments = r.commitments.filter(c => c.option !== o.name);
         else r.commitments.push({option: o.name, why: '', step: '', date: '', sign: ''});
         change();
       }, 'pill', {'aria-pressed': String(chosen.includes(o.name)), disabled: !chosen.includes(o.name) && chosen.length >= 3, 'data-k': 'c' + o.name}))) : node('p', {class: 'muted'}, 'Add options above, then choose from them.'),
+      canFill && node('div', {class: 'row'}, button('Use my top three', topThree, 'pill small', {'data-k': 'topthree'}), node('span', {class: 'muted caption'}, 'The options with the most tokens.')),
       r.commitments.map((c, i) => node('div', {class: 'commit'}, node('h3', null, c.option),
-        field('why' + i, 'Why this one', c.why, v => { c.why = v; commit(); }),
         node('div', {class: 'two'},
           node('div', null, field('step' + i, 'First step', c.step, v => { c.step = v; commit(); })),
-          node('div', null, field('date' + i, 'By when', c.date, v => { c.date = v; commit(); }, {type: 'date'}))),
-        field('sign' + i, 'A sign it is working', c.sign, v => { c.sign = v; commit(); })))),
+          node('div', null, field('date' + i, 'By when', c.date, v => { c.date = v; commit(); }, {type: 'date'})))))),
     card('Not doing in 2027', bullets('notdoing', 'What you are saying no to', r.notdoing, v => { r.notdoing = v; commit(); }))
   ];
 }

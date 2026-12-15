@@ -490,4 +490,24 @@ async function draftPatterns({gemini, questions, answers}) {
     .slice(0, 3);
 }
 
-if (typeof module !== 'undefined') module.exports = {tidy, vet, lensContext, pastOf, nextTurn, draftLines, draftReport, draftPatterns, TALK_MAX, PHASES, JOBS};
+// Day 5: values Gemini sees in their best possible 2029. Offered as choices, never added by itself.
+const VALUES_SCHEMA = {type: 'OBJECT', properties: {values: {type: 'ARRAY', items: {type: 'OBJECT', properties: {
+  word: {type: 'STRING', description: 'The value in one or two short words, such as "Creativity" or "Time outdoors".'},
+  quote: {type: 'STRING', description: 'A phrase of at most 12 words copied exactly from what they wrote that shows it.'}
+}, required: ['word', 'quote']}}}, required: ['values']};
+async function draftValues({gemini, vision}) {
+  const text = String(vision || '').trim();
+  if (text.length < 20) throw new Error('Write a few sentences about your best possible 2029 first.');
+  const out = await gemini.json([
+    'A person described an ordinary good day three years from now. Name up to eight values their words show: what matters to them, for example "Creativity", "Friendship", "Calm", "Independence".',
+    'Each value is "word": one or two short words, and "quote": a phrase of at most 12 words copied exactly from what they wrote that shows it.',
+    'Give only values their own words support, a mix of the obvious and the less obvious. Invent nothing. No advice, no praise, no diagnosis.'
+  ].join(' '), text, VALUES_SCHEMA);
+  const own = bare(text), seen = new Set();
+  const tidyWord = w => { const t = String(w || '').replace(/[^\p{L}\p{N}' -]/gu, ' ').replace(/\s+/g, ' ').trim(); return t ? t[0].toUpperCase() + t.slice(1) : ''; };
+  return (Array.isArray(out.values) ? out.values : []).map(v => ({word: tidyWord((v || {}).word), quote: String((v || {}).quote || '').replace(/\s+/g, ' ').trim()}))
+    .filter(v => v.word && v.word.length <= 30 && v.word.split(' ').length <= 3 && v.quote && own.includes(bare(v.quote)) && !seen.has(v.word.toLowerCase()) && seen.add(v.word.toLowerCase()))
+    .slice(0, 8);
+}
+
+if (typeof module !== 'undefined') module.exports = {tidy, vet, lensContext, pastOf, nextTurn, draftLines, draftReport, draftPatterns, draftValues, TALK_MAX, PHASES, JOBS};

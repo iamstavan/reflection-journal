@@ -383,3 +383,10 @@ dialog.closing{animation:fall var(--t-press) var(--ease-out) both}
 :root[data-motion="reduce"] .loading{transition:none}
 @media (prefers-reduced-motion:reduce){.loading *{animation:none!important}.loading{transition:none}}
 @media print{.loading{display:none}}
+
+.draft-preview:empty{display:none}
+.hint{margin:8px 0 14px}
+.card p[role=status]:empty{display:none}
+.ideas{list-style:none;margin:0;padding:0}
+.ideas li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;padding:8px 0}
+.ideas li+li{border-top:1px solid var(--divider)}
