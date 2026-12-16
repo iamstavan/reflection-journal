@@ -414,13 +414,13 @@ dialog.closing{animation:fall var(--t-press) var(--ease-out) both}
 
 /* while a delete question is open, nothing else in Settings competes with it */
 #settings.asking > :not(h2):not(.connections){display:none}
-#settings.asking .connections > :not(details){display:none}
-#settings.asking details > :not(.ask):not([role=status]){display:none}
+#settings.asking .connections > :not(.ask):not([role=status]){display:none}
 #settings.asking .ask{margin-top:12px}
 h3.chapter{font-size:15px;margin:0 0 8px}
-#startAgain{margin-top:12px}
-#startAgain summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:600}
-#startAgain .row{margin-top:4px}
-#startAgain summary::after{content:"";margin-left:10px;width:8px;height:8px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg) translateY(-2px);transition:transform var(--t-press) var(--ease)}
-#startAgain[open] summary::after{transform:rotate(-135deg)}
-#startAgain summary::-webkit-details-marker{display:none}
+.linkish{background:none;border:0;padding:0 4px;min-height:44px;font:inherit;font-size:14px;color:var(--ink);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.linkish:hover{text-decoration-thickness:2px}
+.row.links{gap:8px 20px;margin-top:4px}
+#aiSettings .switch{border-bottom:0;padding-bottom:0}
+#aiSettings .switch + label{margin-top:8px}
+.switch.guest{border-top:1px solid var(--divider);margin-top:12px}
+#aiSettings[hidden] + .switch.guest{border-top:0;margin-top:0}

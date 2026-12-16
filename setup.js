@@ -121,7 +121,6 @@ function bindConnections({store, lenses, gemini, backup, refresh, close}) {
     $('model').value = gemini.model; $('backup').value = gemini.backup;
     $('usage').textContent = 'Requests today, per model: ' + gemini.usage.map(u => `${u.model} ${u.used} of ${u.rpd} (${u.rpm} a minute)`).join(' · ') + '. Counted on this device only.';
     ask.hidden = true; $('settings').classList.remove('asking');
-    $('startAgain').open = false;
     $('forget').hidden = !(store.connected || lenses.names.length || gemini.hasKey);
     $('forgetDone').textContent = '';
     $('clearAsk').hidden = true; $('clearAll').hidden = false; $('clearDone').textContent = '';

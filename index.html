@@ -8,22 +8,22 @@
 <meta name="referrer" content="no-referrer">
 <title>Seven days on 2026</title>
 <link rel="preload" href="fonts/InstrumentSerif-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=20261216e">
-<script src="sky.js?v=20261216e" defer></script>
-<script src="world.js?v=20261216e" defer></script>
-<script src="ambience.js?v=20261216e" defer></script>
-<script src="store.js?v=20261216e" defer></script>
-<script src="guest.js?v=20261216e" defer></script>
-<script src="lenses.js?v=20261216e" defer></script>
-<script src="keybox.js?v=20261216e" defer></script>
-<script src="keybox-ui.js?v=20261216e" defer></script>
-<script src="meter.js?v=20261216e" defer></script>
-<script src="backup.js?v=20261216e" defer></script>
-<script src="gemini.js?v=20261216e" defer></script>
-<script src="chat.js?v=20261216e" defer></script>
-<script src="setup.js?v=20261216e" defer></script>
-<script src="days.js?v=20261216e" defer></script>
-<script src="app.js?v=20261216e" defer></script>
+<link rel="stylesheet" href="styles.css?v=20261216h">
+<script src="sky.js?v=20261216h" defer></script>
+<script src="world.js?v=20261216h" defer></script>
+<script src="ambience.js?v=20261216h" defer></script>
+<script src="store.js?v=20261216h" defer></script>
+<script src="guest.js?v=20261216h" defer></script>
+<script src="lenses.js?v=20261216h" defer></script>
+<script src="keybox.js?v=20261216h" defer></script>
+<script src="keybox-ui.js?v=20261216h" defer></script>
+<script src="meter.js?v=20261216h" defer></script>
+<script src="backup.js?v=20261216h" defer></script>
+<script src="gemini.js?v=20261216h" defer></script>
+<script src="chat.js?v=20261216h" defer></script>
+<script src="setup.js?v=20261216h" defer></script>
+<script src="days.js?v=20261216h" defer></script>
+<script src="app.js?v=20261216h" defer></script>
 </head>
 <body>
 
@@ -352,17 +352,15 @@
   <input id="backup" type="text" autocomplete="off" spellcheck="false">
   <p class="muted caption" id="usage"></p>
   </div>
-  <label class="switch"><span>Guest demo<small>Try the journal with made-up entries. Your own are not touched. Turning it off brings your journal back.</small></span><input type="checkbox" id="guestSwitch" role="switch"></label>
+  <label class="switch guest"><span>Guest demo<small>Try the journal with made-up entries. Your own are not touched. Turning it off brings your journal back.</small></span><input type="checkbox" id="guestSwitch" role="switch"></label>
   <div class="connections">
     <h3 class="chapter">Setup</h3>
     <p><strong>Saving</strong><br><span id="savingState"></span></p>
     <p><strong>Lenses</strong><br><span id="lensState"></span></p>
-    <details id="startAgain">
-      <summary>Start again</summary>
-      <div class="row">
-        <button type="button" id="forget" class="pill quiet small">Forget keys</button>
-        <button type="button" id="clearAll" class="pill quiet small">Clear all my entries</button>
-      </div>
+    <div class="row links">
+      <button type="button" id="forget" class="linkish">Forget keys</button>
+      <button type="button" id="clearAll" class="linkish">Clear all my entries</button>
+    </div>
       <div id="forgetAsk" class="ask" hidden>
         <p id="forgetText"></p>
         <div class="row">
@@ -379,7 +377,6 @@
         </div>
       </div>
       <p id="clearDone" role="status"></p>
-    </details>
   </div>
   <div class="row between"><button type="button" class="pill quiet" id="goSetup">Open setup</button><button type="button" class="pill" id="closeSettings">Close</button></div>
 </dialog>
