@@ -510,4 +510,45 @@ async function draftValues({gemini, vision}) {
     .slice(0, 8);
 }
 
-if (typeof module !== 'undefined') module.exports = {tidy, vet, lensContext, pastOf, nextTurn, draftLines, draftReport, draftPatterns, draftValues, TALK_MAX, PHASES, JOBS};
+// Day 4: what the first four days never touch. A program finds the gaps; Gemini only picks one and asks about it.
+const GAP_AREAS = {
+  'Health': /\b(health|healthy|sleep|slept|exercis|gym|run|running|doctor|ill|sick|body|diet|walk|walking|pain|energy|tired)/i,
+  'Relationships': /\b(friend|partner|family|mother|father|mum|mom|dad|sister|brother|wife|husband|kids?|child|children|love|relationship|girlfriend|boyfriend|parents|together|date|dating)/i,
+  'Work': /\b(work|job|career|boss|project|office|team|client|business|company|manager|colleague|deadline|meeting)/i,
+  'Money': /\b(money|salary|paid|pay|debt|saving|savings|rent|budget|invest|income|afford|bills?|loan|expensive)/i,
+  'Learning': /\b(learn|learned|study|studied|course|book|books|read|reading|skill|class|training|degree|exam)/i,
+  'Rest and play': /\b(rest|play|holiday|vacation|trip|hobby|game|games|fun|travel|relax|weekend|music|film|party|festival|break)/i,
+  'Home and place': /\b(home|house|flat|apartment|move|moved|moving|city|neighbo|garden|room|town|country|street)/i
+};
+function findGaps({months, texts}) {
+  const joined = (texts || []).join('\n');
+  const gaps = Object.entries(GAP_AREAS).filter(([, re]) => !re.test(joined)).map(([name]) => ({id: 'area:' + name, kind: 'area', label: name}));
+  (months || []).forEach((m, i) => { if (!String((m || {}).note || '').replace(/[•\s]/g, '')) gaps.push({id: 'month:' + CHAT_MONTHS[i], kind: 'month', label: CHAT_MONTHS[i]}); });
+  return gaps;
+}
+const MISSING_SCHEMA = {type: 'OBJECT', properties: {
+  gap: {type: 'STRING', description: 'The id of the one gap you chose, copied exactly from the list, or "none".'},
+  quote: {type: 'STRING', description: 'A phrase of at most 12 words copied exactly from what the person wrote.'},
+  question: {type: 'STRING', description: 'One short open question, at most 28 words.'}
+}, required: ['gap', 'quote', 'question']};
+async function draftMissing({gemini, months, texts, skip = []}) {
+  const written = (texts || []).map(t => String(t || '').trim()).filter(Boolean);
+  if (written.join(' ').length < 120) throw new Error('Fill in more of days 1 to 4 first. There is not enough written yet to see what is missing.');
+  const gaps = findGaps({months, texts: written}).filter(g => !skip.includes(g.id));
+  if (!gaps.length) return null;
+  const list = gaps.map(g => `${g.id}: ${g.kind === 'area' ? `nothing written about ${g.label}` : `no notes for ${g.label}`}`).join('\n');
+  const out = await gemini.json([
+    'A person wrote about their year across several days. A program found gaps: parts of life or months that their writing does not touch.',
+    'Choose the ONE gap most worth a question, or "none" if the writing actually covers every gap listed. Copy its id exactly.',
+    'Then ask one short open question, at most 28 words, that names what is missing in plain words and is anchored in something they did write ("quote": a phrase of at most 12 words copied exactly).',
+    'Ask for a real moment, for example "When in 2026 did ... come up?". Do not assume why it is missing, do not suppose a feeling, give no advice, no "should", no diagnosis, no praise.'
+  ].join(' '), `GAPS\n${list}\n\nWHAT THEY WROTE\n${written.join('\n')}`, MISSING_SCHEMA);
+  const gap = gaps.find(g => g.id === String((out || {}).gap || '').trim());
+  const clean = t => String(t || '').replace(/\s+/g, ' ').trim();
+  const question = clean((out || {}).question), quote = clean((out || {}).quote);
+  if (!gap || !question.endsWith('?') || question.length > 220 || /\b(you should|i should|should i|you must)\b/i.test(question)) return null;
+  if (!quote || !bare(written.join(' ')).includes(bare(quote))) return null;
+  return {id: gap.id, label: gap.label, question, quote};
+}
+
+if (typeof module !== 'undefined') module.exports = {findGaps, draftMissing, tidy, vet, lensContext, pastOf, nextTurn, draftLines, draftReport, draftPatterns, draftValues, TALK_MAX, PHASES, JOBS};

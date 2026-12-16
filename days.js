@@ -15,7 +15,7 @@ const INTROS = [
 const BLANK = {
   day2: () => ({items: [], outside: '', summary: '', done: false}),
   day3: () => ({areas: {}, loops: '', summary: '', done: false}),
-  day4: () => ({answers: {}, patterns: [0, 1, 2].map(() => ({text: '', verdict: ''})), summary: '', done: false}),
+  day4: () => ({answers: {}, real: '', patterns: [0, 1, 2].map(() => ({text: '', verdict: ''})), missing: null, summary: '', done: false}),
   day5: () => ({vision: '', words: [], asked: [], wins: {}, keep: [], regret: '', summary: '', done: false}),
   day6: () => ({options: [], spare: '', commitments: [], notdoing: '', summary: '', done: false}),
   day7: () => ({letter: '', plans: {}, sealed: false, summary: '', done: false})
@@ -341,7 +341,7 @@ function day3(r) {
     const shown = () => answered || touched ? LEVELS[Number(slider.value) + 3] : 'Not answered yet';
     const out = node('output', {for: 'lv' + i}, answered ? LEVELS[now.level + 3] : 'Not answered yet');
     const slider = node('input', {id: 'lv' + i, type: 'range', min: -3, max: 3, step: 1, value: now.level, 'aria-valuetext': answered ? LEVELS[now.level + 3] : 'Not answered yet'});
-    const why = node('input', {type: 'text', maxlength: 300, value: now.why, placeholder: 'One line: why?', 'aria-label': `Why, for ${a}`});
+    const why = node('input', {type: 'text', maxlength: 300, value: now.why, placeholder: 'The last time this drained or charged you', 'aria-label': `The last time ${a} drained or charged you`});
     const keep = () => { r.areas[a] = {level: Number(slider.value), why: why.value}; commit(); };
     slider.oninput = () => { touched = true; keep(); out.textContent = shown(); slider.setAttribute('aria-valuetext', out.textContent); drawGauges(); };
     why.oninput = () => { touched = true; keep(); out.textContent = shown(); };
@@ -349,7 +349,7 @@ function day3(r) {
   });
   return [
     card('Your energy map', node('p', {class: 'muted'}, 'Above the dashed line charges you, below it drains you.'), gauges),
-    card('Part by part', node('p', {class: 'muted'}, 'Slide left for drains, right for charges.'), rows),
+    card('Part by part', node('p', {class: 'muted'}, 'Slide left for drains, right for charges. Then name the last real time it happened.'), rows),
     node('article', {class: 'card extra'}, node('h2', null, 'Open loops'), node('p', {class: 'muted'}, 'Unfinished things that still take up room.'),
       bullets('loops', 'One per line', r.loops, v => { r.loops = v; commit(); }))
   ];
@@ -388,6 +388,8 @@ function day4(r) {
   };
   return [
     card('Two of you',
+      node('p', {class: 'muted'}, 'Start from something real: an old note, photo or message from 2023. What does it show about you then?'),
+      field('real', 'Something real from 2023', r.real, v => { r.real = v; commit(); }, {rows: 3}),
       node('div', {class: 'pair-head'}, node('h3', null, 'You in 2023'), node('h3', null, 'You in 2026')),
       QUESTIONS.map((q, i) => [node('p', {class: 'question'}, q), node('div', {class: 'two'}, answer(i, 'then', '2023'), answer(i, 'now', '2026'))])),
     card('Three patterns',
@@ -397,8 +399,38 @@ function day4(r) {
       r.patterns.map((p, i) => node('div', {class: 'pattern'},
         field('pattern' + i, `Pattern ${i + 1}`, p.text, v => { p.text = v; commit(); }),
         node('div', {class: 'row', role: 'group', 'aria-label': `What to do with pattern ${i + 1}`},
-          ['Keep', 'Revise', 'Retire'].map(v => button(v, () => { p.verdict = p.verdict === v ? '' : v; change(); }, 'pill small quiet', {'aria-pressed': String(p.verdict === v), 'data-k': `v${i}${v}`}))))))
+          ['Keep', 'Revise', 'Retire'].map(v => button(v, () => { p.verdict = p.verdict === v ? '' : v; change(); }, 'pill small quiet', {'aria-pressed': String(p.verdict === v), 'data-k': `v${i}${v}`})))))),
+    !GUEST && gemini.on && missingCard(r)
   ];
+}
+
+// what the first four days never touch: a program finds the gaps, Gemini picks one and asks, you answer with a real moment
+const writtenSoFar = () => [
+  ...data.months.map(m => [m.headline, m.note].filter(Boolean).join('. ')),
+  ...data.surprises,
+  ...record(2).items.map(i => i.text), record(2).outside,
+  ...Object.values(record(3).areas).map(a => a.why), record(3).loops,
+  ...Object.values(record(4).answers), record(4).real, ...record(4).patterns.map(p => p.text)
+].map(t => String(t || '').replace(/[•]/g, ' ').trim()).filter(Boolean);
+function missingCard(r) {
+  const note = node('p', {class: 'muted caption', role: 'status'});
+  const ask = node('button', {type: 'button', class: 'pill small', 'data-k': 'missing'}, r.missing ? 'Ask about something else' : 'Ask what is missing');
+  ask.onclick = async () => {
+    ask.disabled = true; note.className = 'muted caption'; note.replaceChildren(loader('Looking at what days 1 to 4 leave out…'));
+    gemini.notify = text => note.replaceChildren(loader(text));
+    try {
+      const found = await draftMissing({gemini, months: data.months, texts: writtenSoFar(), skip: r.missing ? [r.missing.id] : []});
+      if (!found) { note.textContent = 'Gemini found nothing clearly missing. That is fine.'; ask.disabled = false; return; }
+      r.missing = {...found, a: ''}; change();
+    } catch (error) { note.className = 'msg problem'; note.textContent = error.message; ask.disabled = false; }
+  };
+  return card('What is missing?',
+    node('p', {class: 'muted'}, 'A part of life, or a month, that your answers never touch. Gemini asks one question about it.'),
+    r.missing && node('div', null,
+      node('p', null, node('strong', null, r.missing.question)),
+      node('p', {class: 'muted caption'}, `You wrote “${r.missing.quote}”, and ${r.missing.id.startsWith('month:') ? `there are no notes for ${r.missing.label}` : `nothing about ${r.missing.label}`}.`),
+      field('missingA', 'Your answer, with a real moment if there is one', r.missing.a, v => { r.missing.a = v; commit(); }, {rows: 3})),
+    ask, note);
 }
 
 /* ---------- day 5: values knockout ---------- */
@@ -463,6 +495,14 @@ function day5(r) {
 }
 
 /* ---------- day 6: 100 tokens ---------- */
+// how sure the person is that a prediction will come true; 10 % to 90 %
+function sureSelect(c, i) {
+  const select = node('select', {id: 'sure' + i, 'data-k': 'sure' + i, 'aria-label': 'How sure are you?'},
+    node('option', {value: ''}, 'Choose'), ...[10, 20, 30, 40, 50, 60, 70, 80, 90].map(n => node('option', {value: String(n)}, `${n} % sure`)));
+  select.value = c.sure ? String(c.sure) : '';
+  select.onchange = () => { c.sure = select.value ? Number(select.value) : ''; commit(); };
+  return select;
+}
 function day6(r) {
   const spent = () => r.options.reduce((sum, o) => sum + o.tokens, 0);
   const left = 100 - spent();
@@ -507,7 +547,10 @@ function day6(r) {
       r.commitments.map((c, i) => node('div', {class: 'commit'}, node('h3', null, c.option),
         node('div', {class: 'two'},
           node('div', null, field('step' + i, 'First step', c.step, v => { c.step = v; commit(); })),
-          node('div', null, field('date' + i, 'By when', c.date, v => { c.date = v; commit(); }, {type: 'date'})))))),
+          node('div', null, field('date' + i, 'By when', c.date, v => { c.date = v; commit(); }, {type: 'date'}))),
+        field('predict' + i, 'By 27 June 2027, this will be true:', c.predict || '', v => { c.predict = v; commit(); }, {rows: 2, maxlength: 300, placeholder: 'Something you could check, like “I have run 10 km without stopping”'}),
+        node('label', {for: 'sure' + i}, 'How sure are you?'),
+        sureSelect(c, i)))),
     card('Not doing in 2027', bullets('notdoing', 'What you are saying no to', r.notdoing, v => { r.notdoing = v; commit(); }))
   ];
 }
@@ -592,15 +635,31 @@ function renderReport() {
         c.step && `First step: ${c.step}${c.date ? ` (by ${new Date(c.date + 'T12:00').toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric'})})` : ''}`,
         p.obstacle && `Obstacle: ${p.obstacle}`,
         (p.iff || p.then) && `If ${p.iff}, then I will ${p.then}`,
+        c.predict && `By 27 June 2027: ${c.predict}${c.sure ? ` (${c.sure} % sure)` : ''}`,
         c.sign && `Working if: ${c.sign}`
       ].filter(Boolean).map(t => node('li', null, t))));
     }) : blank(6)),
     section('Not doing in 2027', list(lines(six.notdoing), 6)),
     section('Beyond 2027', five.regret ? node('p', null, `At 80, I would regret not ${five.regret.replace(/^at 80,? i would regret not\s*/i, '')}`) : blank(5)),
     asks.length ? section('Questions and my answers', asks.map(([n, said]) => [node('h4', null, `Day ${n}, ${CHAT_DAYS[n - 1]}`), said.map(t => node('div', {class: 'qa'}, node('p', {class: 'q'}, (t.lens ? `[${lensLabel(t.lens)}] ` : '') + t.q), node('p', null, t.a)))])) : null,
-    section('Reviews', node('ul', null, node('li', null, '31 January 2027, 15 minutes'), node('li', null, '27 June 2027, 45 minutes')))
+    four.missing && four.missing.a ? section('What my answers left out', node('p', null, node('strong', null, four.missing.question)), node('p', null, four.missing.a)) : null,
+    section('Reviews', node('ul', null, node('li', null, '31 January 2027, 15 minutes'), node('li', null, '27 June 2027, 45 minutes')), predictionCheck(six))
   ].flat(Infinity).filter(Boolean));
   if (gemini.on && !GUEST) reportDraftTools(draftBox, own, keep);
+}
+
+// on 27 June: mark each prediction right, partly right or wrong, next to how sure you were
+function predictionCheck(six) {
+  const rows = six.commitments.filter(c => c.predict);
+  if (!rows.length) return null;
+  return node('div', {class: 'check'}, node('h4', null, 'Check my predictions on 27 June'),
+    rows.map((c, i) => {
+      const select = node('select', {id: 'result' + i, 'aria-label': `How it went: ${c.option}`},
+        ...[['', 'Not checked yet'], ['right', 'Right'], ['partly', 'Partly'], ['wrong', 'Wrong']].map(([v, t]) => node('option', {value: v}, t)));
+      select.value = c.result || '';
+      select.onchange = () => { const now = record(6); const hit = now.commitments.find(x => x.option === c.option); if (hit) { hit.result = select.value; store.set('day6', now); } };
+      return node('div', {class: 'check-row'}, node('p', null, node('strong', null, c.option), ': ', c.predict, c.sure ? ` (${c.sure} % sure)` : ''), select);
+    }));
 }
 
 // the report text: your own words, kept as paragraphs; edit them in place
