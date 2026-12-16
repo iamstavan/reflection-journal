@@ -497,9 +497,11 @@ function bindSettings() {
 
 /* ---------- guest demo ---------- */
 function bindGuest() {
-  $('tryGuest').onclick = $('startGuest').onclick = startGuest;
+  $('tryGuest').onclick = startGuest;
+  $('guestSwitch').checked = GUEST;
+  $('guestSwitch').onchange = e => e.target.checked ? startGuest() : endGuest();
   if (!GUEST) return;
-  ['startGuest', 'aiSettings'].forEach(id => { $(id).hidden = true; });
+  ['aiSettings', 'goSetup'].forEach(id => { $(id).hidden = true; });
   document.querySelector('.connections').hidden = true;
   $('guestBar').hidden = false;
   $('guestRestart').onclick = startGuest;

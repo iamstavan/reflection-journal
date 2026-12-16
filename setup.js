@@ -120,7 +120,8 @@ function bindConnections({store, lenses, gemini, backup, refresh, close}) {
     $('aiState').textContent = gemini.hasKey ? 'Month titles use that month’s notes and weather. Lens questions and drafts use today’s page, your replies and earlier days.' : 'Add a Gemini key in setup to use it.';
     $('model').value = gemini.model; $('backup').value = gemini.backup;
     $('usage').textContent = 'Requests today, per model: ' + gemini.usage.map(u => `${u.model} ${u.used} of ${u.rpd} (${u.rpm} a minute)`).join(' · ') + '. Counted on this device only.';
-    ask.hidden = true;
+    ask.hidden = true; $('settings').classList.remove('asking');
+    $('startAgain').open = false;
     $('forget').hidden = !(store.connected || lenses.names.length || gemini.hasKey);
     $('forgetDone').textContent = '';
     $('clearAsk').hidden = true; $('clearAll').hidden = false; $('clearDone').textContent = '';
@@ -133,9 +134,9 @@ function bindConnections({store, lenses, gemini, backup, refresh, close}) {
     const n = store.unsaved().length;
     $('forgetText').textContent = 'This removes your keys and saved entries from this browser. What is on GitHub stays.' +
       (n ? ` ${n} unsaved ${n === 1 ? 'entry stays' : 'entries stay'} here until you connect again.` : '');
-    ask.hidden = false; $('forget').hidden = true; $('forgetNo').focus();
+    ask.hidden = false; $('forget').hidden = true; $('settings').classList.add('asking'); $('forgetNo').focus();
   };
-  $('forgetNo').onclick = () => { ask.hidden = true; $('forget').hidden = false; $('forget').focus(); };
+  $('forgetNo').onclick = () => { ask.hidden = true; $('settings').classList.remove('asking'); $('forget').hidden = false; $('forget').focus(); };
   $('forgetYes').onclick = () => {
     store.forget(); lenses.forget(); gemini.forget(); backup.forget(); vault.removeItem('journal:talk');
     refresh(); render();
@@ -146,9 +147,9 @@ function bindConnections({store, lenses, gemini, backup, refresh, close}) {
     $('clearText').textContent = store.connected
       ? `This permanently deletes all your entries here and in ${store.owner}/${DATA_REPO}. It cannot be undone. Your keys and settings stay.`
       : 'This permanently deletes all your entries from this browser. It cannot be undone. Your keys and settings stay.';
-    $('clearAsk').hidden = false; $('clearAll').hidden = true; $('clearNo').focus();
+    $('clearAsk').hidden = false; $('clearAll').hidden = true; $('settings').classList.add('asking'); $('clearNo').focus();
   };
-  $('clearNo').onclick = () => { $('clearAsk').hidden = true; $('clearAll').hidden = false; $('clearAll').focus(); };
+  $('clearNo').onclick = () => { $('clearAsk').hidden = true; $('settings').classList.remove('asking'); $('clearAll').hidden = false; $('clearAll').focus(); };
   $('clearYes').onclick = async () => {
     $('clearYes').disabled = true; $('clearDone').textContent = 'Deleting…';
     try {

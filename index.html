@@ -8,22 +8,22 @@
 <meta name="referrer" content="no-referrer">
 <title>Seven days on 2026</title>
 <link rel="preload" href="fonts/InstrumentSerif-Regular.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=20261216a">
-<script src="sky.js?v=20261216a" defer></script>
-<script src="world.js?v=20261216a" defer></script>
-<script src="ambience.js?v=20261216a" defer></script>
-<script src="store.js?v=20261216a" defer></script>
-<script src="guest.js?v=20261216a" defer></script>
-<script src="lenses.js?v=20261216a" defer></script>
-<script src="keybox.js?v=20261216a" defer></script>
-<script src="keybox-ui.js?v=20261216a" defer></script>
-<script src="meter.js?v=20261216a" defer></script>
-<script src="backup.js?v=20261216a" defer></script>
-<script src="gemini.js?v=20261216a" defer></script>
-<script src="chat.js?v=20261216a" defer></script>
-<script src="setup.js?v=20261216a" defer></script>
-<script src="days.js?v=20261216a" defer></script>
-<script src="app.js?v=20261216a" defer></script>
+<link rel="stylesheet" href="styles.css?v=20261216e">
+<script src="sky.js?v=20261216e" defer></script>
+<script src="world.js?v=20261216e" defer></script>
+<script src="ambience.js?v=20261216e" defer></script>
+<script src="store.js?v=20261216e" defer></script>
+<script src="guest.js?v=20261216e" defer></script>
+<script src="lenses.js?v=20261216e" defer></script>
+<script src="keybox.js?v=20261216e" defer></script>
+<script src="keybox-ui.js?v=20261216e" defer></script>
+<script src="meter.js?v=20261216e" defer></script>
+<script src="backup.js?v=20261216e" defer></script>
+<script src="gemini.js?v=20261216e" defer></script>
+<script src="chat.js?v=20261216e" defer></script>
+<script src="setup.js?v=20261216e" defer></script>
+<script src="days.js?v=20261216e" defer></script>
+<script src="app.js?v=20261216e" defer></script>
 </head>
 <body>
 
@@ -352,32 +352,36 @@
   <input id="backup" type="text" autocomplete="off" spellcheck="false">
   <p class="muted caption" id="usage"></p>
   </div>
+  <label class="switch"><span>Guest demo<small>Try the journal with made-up entries. Your own are not touched. Turning it off brings your journal back.</small></span><input type="checkbox" id="guestSwitch" role="switch"></label>
   <div class="connections">
+    <h3 class="chapter">Setup</h3>
     <p><strong>Saving</strong><br><span id="savingState"></span></p>
     <p><strong>Lenses</strong><br><span id="lensState"></span></p>
-    <div class="row">
-      <button type="button" id="goSetup" class="pill quiet small">Open setup</button>
-      <button type="button" id="forget" class="pill quiet small">Forget keys</button>
-    </div>
-    <div id="forgetAsk" hidden>
-      <p id="forgetText"></p>
+    <details id="startAgain">
+      <summary>Start again</summary>
       <div class="row">
-        <button type="button" id="forgetNo" class="pill small">Keep them</button>
-        <button type="button" id="forgetYes" class="pill small">Forget keys</button>
+        <button type="button" id="forget" class="pill quiet small">Forget keys</button>
+        <button type="button" id="clearAll" class="pill quiet small">Clear all my entries</button>
       </div>
-    </div>
-    <p id="forgetDone" role="status"></p>
-    <div class="row"><button type="button" id="clearAll" class="pill quiet small">Clear all my entries</button></div>
-    <div id="clearAsk" hidden>
-      <p id="clearText"></p>
-      <div class="row">
-        <button type="button" id="clearNo" class="pill small">Keep them</button>
-        <button type="button" id="clearYes" class="pill small">Delete everything</button>
+      <div id="forgetAsk" class="ask" hidden>
+        <p id="forgetText"></p>
+        <div class="row">
+          <button type="button" id="forgetNo" class="pill small">Keep my keys</button>
+          <button type="button" id="forgetYes" class="pill small">Forget keys</button>
+        </div>
       </div>
-    </div>
-    <p id="clearDone" role="status"></p>
+      <p id="forgetDone" role="status"></p>
+      <div id="clearAsk" class="ask" hidden>
+        <p id="clearText"></p>
+        <div class="row">
+          <button type="button" id="clearNo" class="pill small">Keep my entries</button>
+          <button type="button" id="clearYes" class="pill small">Delete everything</button>
+        </div>
+      </div>
+      <p id="clearDone" role="status"></p>
+    </details>
   </div>
-  <div class="row between"><button type="button" class="pill quiet" id="startGuest">Start guest demo</button><button type="button" class="pill" id="closeSettings">Close</button></div>
+  <div class="row between"><button type="button" class="pill quiet" id="goSetup">Open setup</button><button type="button" class="pill" id="closeSettings">Close</button></div>
 </dialog>
 
 <dialog id="unlock" aria-labelledby="unlockTitle">
