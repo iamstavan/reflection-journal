@@ -123,6 +123,7 @@ function bindConnections({store, lenses, gemini, backup, refresh, close}) {
     ask.hidden = true;
     $('forget').hidden = !(store.connected || lenses.names.length || gemini.hasKey);
     $('forgetDone').textContent = '';
+    $('clearAsk').hidden = true; $('clearAll').hidden = false; $('clearDone').textContent = '';
   }
   $('ai').onchange = e => { gemini.setOn(e.target.checked); refresh(); };
   $('model').onchange = e => { gemini.setModel(e.target.value); e.target.value = gemini.model; };
@@ -139,6 +140,27 @@ function bindConnections({store, lenses, gemini, backup, refresh, close}) {
     store.forget(); lenses.forget(); gemini.forget(); backup.forget(); vault.removeItem('journal:talk');
     refresh(); render();
     $('forgetDone').textContent = 'Keys forgotten. To revoke them completely, delete them on GitHub and in AI Studio.';
+  };
+  // starting again: every entry, on this device and in your private repository
+  $('clearAll').onclick = () => {
+    $('clearText').textContent = store.connected
+      ? `This permanently deletes all your entries here and in ${store.owner}/${DATA_REPO}. It cannot be undone. Your keys and settings stay.`
+      : 'This permanently deletes all your entries from this browser. It cannot be undone. Your keys and settings stay.';
+    $('clearAsk').hidden = false; $('clearAll').hidden = true; $('clearNo').focus();
+  };
+  $('clearNo').onclick = () => { $('clearAsk').hidden = true; $('clearAll').hidden = false; $('clearAll').focus(); };
+  $('clearYes').onclick = async () => {
+    $('clearYes').disabled = true; $('clearDone').textContent = 'Deleting…';
+    try {
+      const n = await store.clearAll();
+      ['journal:finished1', 'journal:energy', 'journal:place'].forEach(k => localStorage.removeItem(k));
+      vault.removeItem('journal:talk');
+      $('clearDone').textContent = `Deleted ${n} ${n === 1 ? 'entry' : 'entries'}. Reloading…`;
+      setTimeout(() => { location.hash = '#home'; location.reload(); }, 900);
+    } catch (error) {
+      $('clearDone').textContent = (error.message || 'Something went wrong.') + ' Nothing was deleted here.';
+      $('clearYes').disabled = false;
+    }
   };
   return render;
 }

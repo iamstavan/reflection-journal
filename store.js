@@ -270,6 +270,29 @@ function createStore({storage, fetchFn = (...a) => fetch(...a), delay = 2000, re
       settle();
     },
 
+    // deletes every entry, here and on GitHub. The GitHub copies go first, so if that fails nothing local is lost.
+    async clearAll() {
+      if (account) {
+        const list = await call(`${repo()}/contents/entries`);
+        if (list.status !== 404) {
+          if (!list.ok) throw refused(list);
+          for (const file of await list.json()) {
+            if (file.type && file.type !== 'file') continue;
+            const gone = await call(`${repo()}/contents/entries/${file.name}`, {method: 'DELETE', body: JSON.stringify({message: `Remove ${file.name}`, sha: file.sha})});
+            if (!gone.ok && gone.status !== 404) throw refused(gone);
+          }
+        }
+      }
+      generation++;
+      clearTimeout(timer); clearTimeout(retryTimer);
+      const ids = Object.keys(entries);
+      entries = {}; conflicts = {}; broken = new Set();
+      try { storage.setItem(KEY_ENTRIES, '{}'); } catch { /* storage blocked: nothing was kept anyway */ }
+      settle();
+      onChange(ids);
+      return ids.length;
+    },
+
     // removes the token, and every entry that is already safe on GitHub
     forget() {
       generation++;
